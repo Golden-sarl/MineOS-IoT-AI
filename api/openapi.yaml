@@ -605,7 +605,7 @@ components:
         uom: { type: string }
         dailyUse: { type: number }
         daysOfCover: { type: number }
-        rag: { type: string, enum: [red, amber, green] }
+        rag: { type: [string, 'null'], enum: [red, amber, green, null], description: null when no approved limit exists (never a false green) }
         confidence: { type: number }
         aiOutputId: { type: string, format: uuid }
     DraftWorkRequest:
@@ -628,7 +628,7 @@ components:
           type: array
           items:
             type: object
-            properties: { title: { type: string }, rag: { type: string, enum: [red, amber, green] }, headline: { type: string }, figures: { type: object } }
+            properties: { title: { type: string }, rag: { type: string, enum: [red, amber, green, grey], description: grey = no limit set }, headline: { type: string }, figures: { type: object } }
         aiOutputId: { type: string, format: uuid }
     AssistantAnswer:
       type: object

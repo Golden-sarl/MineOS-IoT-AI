@@ -2,7 +2,7 @@
 
 Doc: GAR-IT-001 Rev 01 (DRAFT)
 
-**Status of these tests:** the database ones (`tests/sql/iot_schema_tests.sql`, 54 checks) were executed on 2 Dec 2026 on PostgreSQL 16.15 + TimescaleDB 2.32.1 and all pass; they have not been run on staging. The service-level tests (API, MQTT, NATS, offline/sync, security) are specified here and not yet built or run: no MineOS code and no broker were available.
+**Status of these tests:** (1) the database ones (`tests/sql/iot_schema_tests.sql`, 54 checks) were executed on 2 Dec 2026 on PostgreSQL 16.15 + TimescaleDB 2.32.1 and pass; (2) the API service-level tests (`tests/api`, 59 tests) pass against a mock built from the OpenAPI spec and fail when the mock is deliberately broken; they have **not** run against a real service because none exists; (3) MQTT, NATS, offline link-cut, security scans and pen test are specified here and not yet built or run. Nothing has been run on staging.
 
 ## A. Offline and sync
 

@@ -19,7 +19,7 @@ Sensors and phones talk only to the **site edge server**. Path: devices → IoT 
 | ERP flows and posting | [erp/erp-flows-and-posting.md](erp/erp-flows-and-posting.md) |
 | AI layer | [ai/ai-layer-spec.md](ai/ai-layer-spec.md) |
 | Security, rights, cloud switch | [security/security-and-rights.md](security/security-and-rights.md) |
-| Tests (offline/sync, security, data, AI, ERP) | [tests/test-plan.md](tests/test-plan.md) · [tests/sql/iot_schema_tests.sql](tests/sql/iot_schema_tests.sql) |
+| Tests (offline/sync, security, data, AI, ERP) | [tests/test-plan.md](tests/test-plan.md) · [tests/sql/iot_schema_tests.sql](tests/sql/iot_schema_tests.sql) · [tests/api/](tests/api/README.md) (59 API tests) |
 | Runbook | [runbook/runbook.md](runbook/runbook.md) |
 | Owner | [OWNERS.md](OWNERS.md) |
 | Maintenance and fuel links (Rev 01) | [erp/maintenance-fuel-links.md](erp/maintenance-fuel-links.md) |
@@ -51,7 +51,8 @@ The zip `GAR_Brand_Final_v1.0.zip` was extracted into its own folder, `D:\d\GAR_
 
 - **Verified:** `openapi.yaml`, `alarm-rules.yaml`, `streams.json` and the mapping CSV parse; all OpenAPI `$ref`s resolve.
 - **Executed locally (2 Dec 2026):** all 4 migrations apply cleanly on PostgreSQL 16.15 + TimescaleDB 2.32.1 (Ubuntu WSL, no Docker) and `tests/sql/iot_schema_tests.sql` passes all 54 checks (constraints, append-only triggers, RLS fail-closed, AI role limits, gap report, cutover gate, overrides, policies). Re-run with `tests/sql/local/run_local.sh`. One bug found and fixed on the way: `iot.fn_gap_report` excluded entries made at the instant of its own call.
-- **NOT executed:** staging DB, the Prisma schema (`prisma validate` not run), and every service-level test (API, MQTT, NATS, offline/sync, security). The SQL tests do not yet cover aggregates content, the positive cutover path, or the 7-day compression/back-fill behaviour (A7).
+- **API tests (2 Dec 2026):** 59 service-level tests in `tests/api` pass against a mock generated from the OpenAPI spec and fail when the mock is broken on purpose (cutover gate, de-duplication, maker-checker). They are written to run unchanged against the real service via `BASE_URL`; the real service does not exist yet. One spec fix came out of it: `rag` may be null (no approved limit), and `grey` in daily reports.
+- **NOT executed:** staging DB, the Prisma schema (`prisma validate` not run), a real API service, and the MQTT, NATS, offline link-cut and security tests. The SQL tests do not yet cover aggregates content, the positive cutover path, or the 7-day compression/back-fill behaviour (A7).
 - I did not see any MineOS code. Nothing here claims to match existing tables or APIs.
 
 ## Assumptions (stated because the spec or the zip is silent)
