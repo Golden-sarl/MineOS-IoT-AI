@@ -4,7 +4,7 @@
     {
       "name": "EDGE",
       "where": "per site edge server",
-      "subjects": ["iot.>", "weighbridge.>", "security.>", "ims.>", "mine.>", "maint.>", "hr.>", "lims.>", "ai.>", "ctl.>", "fin.>"],
+      "subjects": ["iot.>", "weighbridge.>", "security.>", "ims.>", "mine.>", "maint.>", "hr.>", "lims.>", "ai.>", "ctl.>", "fin.>", "market.>", "treasury.>", "asset.>", "dlq.>"],
       "retention": "limits",
       "max_age": "336h",
       "max_bytes": 21474836480,

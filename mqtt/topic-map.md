@@ -86,7 +86,7 @@ Alternative considered: Sparkplug B. Rejected as default (extra tooling, protobu
 |---|---|---|
 | `gw-{site}-{n}` (IoT gateway) | `mineos/v1/{company}/{site}/+/+/{telemetry,event,status,ack}/#` | `mineos/v1/{company}/{site}/+/+/{cmd,cfg}/#` |
 | `mqtt-native device` | only its own `…/{device}/{telemetry,event,status}` | only its own `…/{device}/cfg` |
-| `edge-ingest` | `…/cfg/#`, `mineos/v1/_sys/#` | `mineos/v1/{company}/{site}/#`, `mineos/v1/_dlq/#` |
+| `edge-ingest` | `…/cfg/#`, `mineos/v1/_sys/#`, `mineos/v1/_dlq/#` | `mineos/v1/{company}/{site}/#`, `mineos/v1/_dlq/#` |
 | `edge-alarm-engine` | none | `…/telemetry/#`, `…/status/#` |
 | everything else | none | none |
 
@@ -98,3 +98,12 @@ Controls: mTLS (device certs from the site CA, rotated by the vault job), TLS 1.
 - The broker is on the edge VLAN; the gateway has one leg in OT and one in edge (no routing between them).
 - Phones and tablets talk to the **edge REST API** (`/api/v1`) on the site LAN/Wi-Fi, never to the broker and never to the cloud directly.
 - The edge server makes **outbound-only** connections to the cloud (NATS leaf, HTTPS to the vault). No inbound port is open on the site firewall.
+
+## 8. Broker findings from the tests (Mosquitto 2.0.18, tested 2 Dec 2026)
+
+- **Use `per_listener_settings false` (global ACL).** With `per_listener_settings true`, QoS 1 messages for an **offline persistent session** were silently not queued, so an ingest restart would lose telemetry. With a global ACL the same messages are queued and delivered on reconnect. Tests: `tests/mq/specs/11_mqtt_semantics.test.js`.
+- **Denied subscriptions are not refused.** Mosquitto accepts the SUBSCRIBE and applies the read ACL when delivering; EMQX refuses the SUBSCRIBE. The tests therefore check that nothing is delivered, which holds for both.
+- **Denied publishes** get MQTT 5 reason code 135 (not authorised) on QoS 1; with MQTT 3.1.1 they are dropped silently, so use MQTT 5 for devices where the firmware allows.
+- **Client id is not bound to the certificate** by Mosquitto. Access follows the certificate name (`%u`), so spoofing a client id gives nothing, but the control "client id equals certificate CN" is only real on EMQX (`peer_cert_as_clientid`).
+- **No per-client rate limit** in Mosquitto (the 20 msg/s proposal needs EMQX or a gateway-side limit).
+- `edge-ingest` also needs to **publish** `mineos/v1/_dlq/#` (it rejects the messages); added to the ACL table above.

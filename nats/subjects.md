@@ -60,6 +60,7 @@ site edge:  EDGE stream (file storage, replicas 1)  --- NATS leaf node, OUTBOUND
 | `asset.document.expired` | owning module | asset document expired or renewed | asset, document, valid_to |
 | `security.gate.denied` | edge gate service | vehicle blocked (expired documents, unknown RFID) | gate, asset, reason |
 | `iot.override.recorded` | API | override with supervisor, reason, photo | subject, supervisor |
+| `dlq.message.failed` | any consumer | a message failed `max_deliver` times (original headers kept, error added) | original subject, error |
 | `ai.forecast.generated` | AI | days-of-cover forecast stored | item, days, confidence |
 | `ai.anomaly.detected` | AI | anomaly stored and alarm raised | rule_key, ai_output_id |
 | `ai.workrequest.drafted` | AI | draft work request queued | asset, reason, ai_output_id |
@@ -74,7 +75,7 @@ See `streams.json`. Summary:
 
 | Stream | Where | Subjects | Retention | Storage | Replicas |
 |---|---|---|---|---|---|
-| `EDGE` | each site | `iot.>`, `weighbridge.>`, `security.>`, `ims.>`, `mine.>`, `maint.>`, `hr.>`, `lims.>`, `ai.>`, `ctl.>`, `fin.>` | limits: 14 days or 20 GB (assumed; must exceed longest tolerated WAN outage) | file | 1 |
+| `EDGE` | each site | `iot.>`, `weighbridge.>`, `security.>`, `ims.>`, `mine.>`, `maint.>`, `hr.>`, `lims.>`, `ai.>`, `ctl.>`, `fin.>`, `market.>`, `treasury.>`, `asset.>`, `dlq.>` | limits: 14 days or 20 GB (assumed; must exceed longest tolerated WAN outage) | file | 1 |
 | `CLOUD` | cloud | same, sourced from every `EDGE` | limits: 30 days (permanent history lives in the reporting store, not the stream) | file | 3 |
 
 Consumers (durable, pull, explicit ack, `max_deliver` 10 with backoff, DLQ subject `dlq.message.failed`):
@@ -92,3 +93,12 @@ Consumers (durable, pull, explicit ack, `max_deliver` 10 with backoff, DLQ subje
 - A consumer failure never blocks the edge: the edge database commits first, the outbox relays later.
 - Poison messages go to `dlq.message.failed` with the original headers and error, never dropped.
 - Replays are safe by construction: all writes are idempotent. A replay drill is part of the test plan (tests T-OFF-04).
+
+## 6. Findings from the tests (nats-server 2.10.22, tested 2 Dec 2026)
+
+- The dead-letter subject `dlq.message.failed` had **no stream** in the first draft (publishing returned 503, i.e. the failed message would have been lost). `dlq.>` is now part of the EDGE stream. Test: `tests/mq/specs/21_nats_consumers.test.js`.
+- Rev 01 subjects `market.*`, `treasury.*` and `asset.*` were missing from the EDGE stream; fixed, and a test now compares the catalogue with `streams.json`.
+- Link cut (cloud away, 200 events at the edge, cloud back) and an edge restart: no loss, no duplicates, same order (`20_nats_edge_cloud.test.js`).
+- The JetStream duplicate window is finite: after it, the same `Nats-Msg-Id` is stored again, so the consumer-side idempotency key is required (second layer), as written above.
+- A single-node test cannot prove `replicas: 3` for the cloud stream; that needs a three-node cluster.
+- A consumer filter outside the stream subjects is **not** refused by the server; the coverage check lives in the tests, not in NATS.

@@ -2,7 +2,7 @@
 
 Doc: GAR-IT-001 Rev 01 (DRAFT)
 
-**Status of these tests:** (1) the database ones (`tests/sql/iot_schema_tests.sql`, 54 checks) were executed on 2 Dec 2026 on PostgreSQL 16.15 + TimescaleDB 2.32.1 and pass; (2) the API service-level tests (`tests/api`, 59 tests) pass against a mock built from the OpenAPI spec and fail when the mock is deliberately broken; they have **not** run against a real service because none exists; (3) MQTT, NATS, offline link-cut, security scans and pen test are specified here and not yet built or run. Nothing has been run on staging.
+**Status of these tests:** (1) database: `tests/sql/iot_schema_tests.sql`, 54 checks, executed on PostgreSQL 16.15 + TimescaleDB 2.32.1, pass; (2) API: `tests/api`, 59 tests, pass against a mock built from the OpenAPI spec (no real API service exists); (3) MQTT and NATS: `tests/mq`, 50 tests, pass against **real** Mosquitto 2.0.18 and nats-server 2.10.22 (mTLS and ACL, Last Will, retained, dead-letter, link cut, edge restart, de-duplication), using reference implementations of the ingest and workers; (4) not yet built or run: security scans, pen test, load, EMQX, 3-node NATS cluster, UI. Nothing has been run on staging.
 
 ## A. Offline and sync
 
