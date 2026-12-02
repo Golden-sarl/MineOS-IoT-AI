@@ -277,7 +277,7 @@ LANGUAGE sql STABLE AS $$
     SELECT (x.observed_at AT TIME ZONE 'UTC')::date AS d, x.source, x.value, x.observed_at, r.agg_mode
     FROM run p
     JOIN iot.v_field_live x ON x.site_id = p.site_id AND x.field_key = p.field_key
-                           AND x.observed_at >= p.started_at AND x.observed_at < COALESCE(p.ended_at, now())
+                           AND x.observed_at >= p.started_at AND x.observed_at <= COALESCE(p.ended_at, 'infinity'::timestamptz)
     JOIN iot.field_registry r ON r.field_key = p.field_key
     WHERE x.source IN ('manual','device')
   ),

@@ -2,7 +2,7 @@
 
 Doc: GAR-IT-001 Rev 01 (DRAFT)
 
-**Status of these tests:** specified, and the database ones are written as runnable SQL (`tests/sql/iot_schema_tests.sql`). **None have been executed**: this session had no PostgreSQL/TimescaleDB and no MineOS code. First action on a staging database: run the SQL file, fix what fails, then build the service-level tests (Jest/Supertest for NestJS, a NATS/MQTT test rig) against the IDs below.
+**Status of these tests:** the database ones (`tests/sql/iot_schema_tests.sql`, 54 checks) were executed on 2 Dec 2026 on PostgreSQL 16.15 + TimescaleDB 2.32.1 and all pass; they have not been run on staging. The service-level tests (API, MQTT, NATS, offline/sync, security) are specified here and not yet built or run: no MineOS code and no broker were available.
 
 ## A. Offline and sync
 

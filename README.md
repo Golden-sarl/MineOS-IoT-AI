@@ -50,7 +50,8 @@ The zip `GAR_Brand_Final_v1.0.zip` was extracted into its own folder, `D:\d\GAR_
 ## What was and was not verified
 
 - **Verified:** `openapi.yaml`, `alarm-rules.yaml`, `streams.json` and the mapping CSV parse; all OpenAPI `$ref`s resolve.
-- **NOT executed:** the SQL migrations and `tests/sql/iot_schema_tests.sql` (no PostgreSQL/TimescaleDB in this session), the Prisma schema (`prisma validate` not run), and every service-level test. Expect small syntax/behaviour fixes on first run against a staging database; the test file is written to find them.
+- **Executed locally (2 Dec 2026):** all 4 migrations apply cleanly on PostgreSQL 16.15 + TimescaleDB 2.32.1 (Ubuntu WSL, no Docker) and `tests/sql/iot_schema_tests.sql` passes all 54 checks (constraints, append-only triggers, RLS fail-closed, AI role limits, gap report, cutover gate, overrides, policies). Re-run with `tests/sql/local/run_local.sh`. One bug found and fixed on the way: `iot.fn_gap_report` excluded entries made at the instant of its own call.
+- **NOT executed:** staging DB, the Prisma schema (`prisma validate` not run), and every service-level test (API, MQTT, NATS, offline/sync, security). The SQL tests do not yet cover aggregates content, the positive cutover path, or the 7-day compression/back-fill behaviour (A7).
 - I did not see any MineOS code. Nothing here claims to match existing tables or APIs.
 
 ## Assumptions (stated because the spec or the zip is silent)

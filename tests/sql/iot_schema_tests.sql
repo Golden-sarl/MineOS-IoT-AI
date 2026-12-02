@@ -1,5 +1,6 @@
 -- GAR-IT-001 Rev 01 (DRAFT) | Database tests for the iot schema.
--- NOT YET EXECUTED (no PostgreSQL/TimescaleDB available when written). Run on a disposable staging DB after the 3 migrations:
+-- First executed 2 Dec 2026 on PostgreSQL 16.15 + TimescaleDB 2.32.1 (WSL): all 4 migrations apply, 54 checks pass. Not yet run on staging.
+-- Run on a disposable DB after the 4 migrations (see tests/sql/local/):
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/iot_schema_tests.sql
 -- Runs in one transaction and rolls back. Needs a superuser or a role that can SET ROLE to iot_* roles.
 -- Migration 4 covered at the end. Covers T-DAT-01..07 and T-SEC-05, 08, 09, 10 from tests/test-plan.md.

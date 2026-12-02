@@ -1,6 +1,6 @@
 -- GAR-IT-001 Rev 01 (DRAFT) | migration 4 of 4: alignment with the MineOS spine (master prompt)
 -- Adds: UUIDv7 ids, standard columns, rowversion, overrides, cutover gate, extra device types, alarm retention guard.
--- Not executed yet (see README). Additive only: no column of migrations 1-3 is dropped or retyped.
+-- Applied and tested on PostgreSQL 16.15 + TimescaleDB 2.32.1 (local WSL); not yet on staging. Additive only: no column of migrations 1-3 is dropped or retyped.
 
 -- ---------------------------------------------------------------------------
 -- UUIDv7 (PostgreSQL 18 has a native uuidv7(); this is the portable fallback)

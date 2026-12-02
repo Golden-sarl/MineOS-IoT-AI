@@ -11,7 +11,7 @@ Doc: GAR-IT-001 Rev 01 (DRAFT) · from the master prompt, section 14. **All item
 | 5 | Offline resync without duplicates (link-cut test) | T-OFF-01 to 04, 12 | tests A, E | Not tested |
 | 6 | Cloud switch within RTO 30 min / RPO 5 min | timed drill record T-SEC-14 | runbook 6 | Not tested |
 | 7 | Security: no inbound ports, pen test | T-SEC-01 to 04, 19; pen test report | security doc | Not tested |
-| 8 | Audit trail | who, what, before, after, when, device on every change; AI outputs with model, inputs, confidence, reviewer | `iot.ai_outputs`, standard columns (migration 4) | Designed; SQL not executed |
+| 8 | Audit trail | who, what, before, after, when, device on every change; AI outputs with model, inputs, confidence, reviewer | `iot.ai_outputs`, standard columns (migration 4) | Designed; SQL passes local tests, not staging |
 | 9 | Backup restore | monthly restore test T-BKP-01, immutable copy verified | runbook 11 | Not tested |
 | 10 | Training and runbook | runbook reviewed by site supervisors; trained users sign-off; named owner for every module | runbook, OWNERS.md | Runbook drafted; owners not named |
 
