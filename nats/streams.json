@@ -1,0 +1,43 @@
+{
+  "_comment": "GAR-IT-001 Rev 00 (DRAFT). Retention/size values are assumptions (README A7) to be sized against the longest tolerated WAN outage.",
+  "streams": [
+    {
+      "name": "EDGE",
+      "where": "per site edge server",
+      "subjects": ["iot.>", "weighbridge.>", "security.>", "ims.>", "mine.>", "maint.>", "hr.>", "lims.>", "ai.>", "ctl.>", "fin.>"],
+      "retention": "limits",
+      "max_age": "336h",
+      "max_bytes": 21474836480,
+      "storage": "file",
+      "num_replicas": 1,
+      "duplicate_window": "24h",
+      "discard": "new",
+      "allow_direct": true
+    },
+    {
+      "name": "CLOUD",
+      "where": "cloud",
+      "sources": [{ "name": "EDGE", "external": { "api": "$JS.<site>.API", "deliver": "cloud.<site>" } }],
+      "subjects": [],
+      "retention": "limits",
+      "max_age": "720h",
+      "storage": "file",
+      "num_replicas": 3,
+      "duplicate_window": "24h",
+      "discard": "old"
+    }
+  ],
+  "consumers": [
+    { "stream": "CLOUD", "durable": "report-loader", "ack_policy": "explicit", "max_deliver": 10, "backoff": ["1s", "5s", "30s", "2m", "10m"], "filter_subjects": ["iot.>", "weighbridge.>", "ims.>", "mine.>", "maint.>", "lims.>", "hr.>"] },
+    { "stream": "CLOUD", "durable": "ai-forecast", "ack_policy": "explicit", "max_deliver": 5, "filter_subjects": ["iot.reading.recorded", "ims.movement.requested", "fin.journal.posted"] },
+    { "stream": "CLOUD", "durable": "ai-anomaly", "ack_policy": "explicit", "max_deliver": 5, "filter_subjects": ["iot.reading.recorded", "ims.movement.requested", "maint.meter.read"] },
+    { "stream": "CLOUD", "durable": "ai-pdm", "ack_policy": "explicit", "max_deliver": 5, "filter_subjects": ["iot.reading.recorded", "maint.meter.read"] },
+    { "stream": "CLOUD", "durable": "ai-report", "ack_policy": "explicit", "max_deliver": 5, "filter_subjects": ["mine.production.reported", "iot.alarm.raised", "fin.journal.posted"] },
+    { "stream": "EDGE", "durable": "alert-dispatcher", "ack_policy": "explicit", "max_deliver": 10, "filter_subjects": ["iot.alarm.raised", "ctl.alertroute.requested"] },
+    { "stream": "EDGE", "durable": "posting-bridge", "ack_policy": "explicit", "max_deliver": 10, "filter_subjects": ["ims.movement.requested", "weighbridge.ticket.completed", "mine.production.reported", "maint.meter.read", "hr.attendance.captured"] }
+  ],
+  "accounts": {
+    "_comment": "One account per site; leaf node dials OUT to the cloud hub. No inbound listener is exposed on the site firewall.",
+    "edge_leaf": { "remote": "tls://nats.cloud.example:7422", "credentials": "from vault, rotated", "direction": "outbound-only" }
+  }
+}

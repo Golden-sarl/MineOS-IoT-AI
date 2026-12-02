@@ -1,0 +1,109 @@
+# GAR-IT-001 Rev 00 (DRAFT) | Alarm rules
+# No numeric limit appears in this file. Every limit is a Control Centre setting (iot.thresholds) resolved with
+# iot.fn_threshold(rule_key, level, site, scopes, at). A rule with no approved threshold does not fire and
+# the engine raises a 'config_missing' health warning (fail-closed, visible).
+# route_key is resolved by ctl.alertroutes to recipients and channels (app, SMS, WhatsApp, email).
+
+version: 1
+defaults:
+  dedupe: one open alarm per dedupe_key (partial unique index iot.alarms_one_open_idx)
+  clear: auto-clear when condition has been false for the clear_after setting; clearing is recorded, never deleted
+  escalation:
+    first: supervisor            # recipients come from ctl.alertroutes, by site/area/shift
+    then: area_head              # after setting alert.escalate_after with no acknowledgement
+  quality: only readings with quality = 0 are evaluated; bad quality counts toward silent/stuck evaluation
+
+rules:
+  # ---- device health -------------------------------------------------------
+  - key: device.silent
+    alarm_type: silent_device
+    applies_to: iot.tags where expected_interval_s is not null and is_active
+    condition: now() - last_good_reading_ts > threshold(device.silent) * tag.expected_interval_s
+    levels: [amber, red]
+    route_key: iot.device.silent
+    notify: [supervisor, area_head]
+    note: Also fires if the device 'status' topic reports offline (Last Will). Open alarm unlocks manual fallback entry for the mapped field.
+
+  - key: device.stuck
+    alarm_type: stuck_sensor
+    applies_to: telemetry tags of analogue types (level, flow, ph, power, vibration)
+    condition: value unchanged (within tag resolution) for longer than threshold(device.stuck) while the related asset is running
+    levels: [red]
+    route_key: iot.device.stuck
+    notify: [supervisor, area_head]
+
+  - key: entry.missing
+    alarm_type: missing_entry
+    applies_to: iot.field_registry where expected_manual_interval_s is not null
+    condition: no live field entry for the field within expected_manual_interval_s plus threshold(entry.missing) minutes, in a shift where the area is staffed
+    levels: [amber, red]
+    route_key: iot.entry.missing
+    notify: [supervisor, area_head]
+    note: Applies to manual-fed fields and to device-fed fields in fallback. Uses the shift calendar and staffing from MineOS (Assumption A10).
+
+  - key: device.calibration_due
+    alarm_type: calibration_due
+    applies_to: iot.devices where status = 'active' and calibration_due is not null
+    condition: days_to(calibration_due) < threshold(device.calibration_due)
+    levels: [amber, red]
+    route_key: iot.device.calibration
+    notify: [supervisor]
+
+  # ---- process thresholds --------------------------------------------------
+  - key: process.threshold
+    alarm_type: threshold
+    applies_to: tags with a threshold row whose rule_key starts with 'tag.' (scope tag / device_type)
+    condition: comparator(value, threshold.value[, threshold.value2]) using tag-specific rule_key (e.g. tag.ph.low, tag.sump_level.high, tag.diesel_tank_level.low)
+    levels: [amber, red]
+    route_key: iot.threshold.breach
+    notify: [supervisor, area_head]
+    hysteresis: clear only after value returns inside limit by setting 'tag.hysteresis' (default none until approved)
+
+  # ---- stock cover (producer: AI forecasting, writes to iot.alarms as raised_by = ai) ----
+  - key: stock.days_of_cover
+    alarm_type: days_of_cover
+    applies_to: items acid, diesel, spares (item master codes)
+    condition: days_of_cover < threshold(stock.days_of_cover)
+    levels: [amber, red]          # spec: red below 7 days, amber below 15 days (seeded as pending, see db/seed)
+    route_key: ims.stock.cover
+    notify: [supervisor, area_head, purchasing]
+    raised_by: ai
+
+  # ---- anomaly (producer: AI, raised_by = ai, always with ai_output_id) ----
+  - key: anomaly.diesel_specific_consumption
+    alarm_type: anomaly
+    inputs: diesel issued (litres) vs generator run hours vs generator kWh over the same window
+    condition: abs(litres_per_kwh - baseline) / baseline * 100 > threshold(anomaly.diesel_specific_consumption)
+    levels: [red]
+    route_key: ims.anomaly.diesel
+    notify: [supervisor, area_head, internal_audit]
+
+  - key: anomaly.flow_vs_level
+    alarm_type: anomaly
+    inputs: cumulative dosing flowmeter volume vs tank level drop (plus deliveries)
+    condition: abs(flow_total - level_drop) / max(flow_total, level_drop) * 100 > threshold(anomaly.flow_vs_level)
+    levels: [red]
+    route_key: ims.anomaly.reagent
+    notify: [supervisor, area_head]
+
+  - key: anomaly.predictive_maintenance
+    alarm_type: anomaly
+    inputs: run hours since last service, vibration trend, power draw drift
+    condition: model score above its approved setting 'pdm.score' OR run hours above the PM interval setting
+    levels: [amber, red]
+    route_key: maint.pdm
+    notify: [supervisor, maintenance_planner]
+    also_creates: iot.ai_draft_workrequests (deduped per asset+rule); maintenance module converts it to a draft maint.workrequest
+
+  # ---- gap during parallel run -----------------------------------------------
+  - key: gap.tolerance_pct
+    alarm_type: anomaly
+    inputs: iot.fn_gap_report(run_id) daily rows
+    condition: within_tolerance = false for a day
+    levels: [red]
+    route_key: iot.parallel.gap
+    notify: [supervisor, iot_owner]
+    note: Informational during the 4-8 week run; the cutover decision uses the whole gap report.
+
+# Every rule above, when it fires, also inserts an iot.alert_queue row (dedupe_key = alarm.dedupe_key + level)
+# and the dispatcher hands it to ctl.alertroutes. Escalation to area head is by setting 'alert.escalate_after'.

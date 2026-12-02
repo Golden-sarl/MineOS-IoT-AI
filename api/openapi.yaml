@@ -1,0 +1,619 @@
+openapi: 3.1.0
+info:
+  title: MineOS IoT and AI API
+  version: 1.0.0-draft
+  description: |
+    GAR-IT-001 Rev 00 (DRAFT). Module of MineOS, served by the NestJS edge API at `/api/v1` (and mirrored in cloud).
+    - Every write requires `Idempotency-Key`. Same key + same body returns the original response; same key + different body returns 422.
+    - Rights are evaluated fail-closed on the chain profile / module / action / site / area / shift / device. Missing or unresolvable context returns 403.
+    - Corrections are reversal + new entry. There is no PUT/PATCH/DELETE on posted data.
+    - AI endpoints never edit posted records. They create alarms, alert-queue rows and draft work requests only.
+servers:
+  - url: https://edge.{site}.local/api/v1
+    description: Site edge API (phones and web talk here)
+    variables:
+      site: { default: site-code }
+  - url: https://api.cloud.example/api/v1
+    description: Cloud mirror (reporting, MineVue)
+security:
+  - keycloak: []
+tags:
+  - { name: devices }
+  - { name: readings }
+  - { name: alarms }
+  - { name: fields, description: Sensor-ready fields, entries, parallel runs }
+  - { name: thresholds, description: Effective-dated settings with maker-checker }
+  - { name: ai }
+  - { name: sync }
+
+paths:
+  /iot/devices:
+    get:
+      tags: [devices]
+      operationId: listDevices
+      parameters:
+        - { $ref: '#/components/parameters/SiteId' }
+        - { name: type, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [planned, active, retired] } }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200': { description: Page of devices, content: { application/json: { schema: { $ref: '#/components/schemas/DevicePage' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [devices]
+      operationId: registerDevice
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DeviceCreate' } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Device' } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /iot/devices/{deviceId}:
+    get:
+      tags: [devices]
+      operationId: getDevice
+      parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
+      responses:
+        '200': { description: Device, content: { application/json: { schema: { $ref: '#/components/schemas/Device' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /iot/devices/{deviceId}/tags:
+    get:
+      tags: [devices]
+      operationId: listDeviceTags
+      parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
+      responses:
+        '200': { description: Tags, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Tag' } } } } }
+    post:
+      tags: [devices]
+      operationId: createTag
+      parameters: [ { $ref: '#/components/parameters/DeviceId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TagCreate' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Tag' } } } }
+
+  /iot/readings:batch:
+    post:
+      tags: [readings]
+      operationId: ingestReadings
+      summary: Ingest readings (used by edge services; gateway path is MQTT)
+      description: Idempotent per (tag, ts). Duplicates are counted, not errors. Bad tags go to `rejected`.
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReadingBatch' } } }
+      responses:
+        '200': { description: Result, content: { application/json: { schema: { $ref: '#/components/schemas/ReadingBatchResult' } } } }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /iot/readings:
+    get:
+      tags: [readings]
+      operationId: queryReadings
+      description: Raw within 2 years; hourly and daily come from the permanent continuous aggregates.
+      parameters:
+        - { name: tagId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: resolution, in: query, schema: { type: string, enum: [raw, 1h, 1d], default: 1h } }
+      responses:
+        '200': { description: Series, content: { application/json: { schema: { $ref: '#/components/schemas/Series' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /iot/alarms:
+    get:
+      tags: [alarms]
+      operationId: listAlarms
+      parameters:
+        - { $ref: '#/components/parameters/SiteId' }
+        - { name: state, in: query, schema: { type: string, enum: [open, cleared, all], default: open } }
+        - { name: type, in: query, schema: { type: string } }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200': { description: Alarms, content: { application/json: { schema: { $ref: '#/components/schemas/AlarmPage' } } } }
+  /iot/alarms/{alarmId}/acknowledge:
+    post:
+      tags: [alarms]
+      operationId: acknowledgeAlarm
+      parameters: [ { $ref: '#/components/parameters/AlarmId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string } } } } } }
+      responses:
+        '200': { description: Acknowledged, content: { application/json: { schema: { $ref: '#/components/schemas/Alarm' } } } }
+  /iot/alarms/{alarmId}/clear:
+    post:
+      tags: [alarms]
+      operationId: clearAlarm
+      description: Records cleared_at. Never deletes. Rule-raised alarms normally auto-clear.
+      parameters: [ { $ref: '#/components/parameters/AlarmId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string, minLength: 3 } } } } } }
+      responses:
+        '200': { description: Cleared, content: { application/json: { schema: { $ref: '#/components/schemas/Alarm' } } } }
+
+  /iot/fields/{fieldKey}/entries:
+    post:
+      tags: [fields]
+      operationId: createFieldEntry
+      summary: Enter a value for an operational field (manual, or device/calculated via services)
+      description: Rejected if the source does not match the source in force (see GET field-source), except shadow entries during an open parallel run and manual fallback while the device has an open silent_device alarm.
+      parameters:
+        - { name: fieldKey, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FieldEntryCreate' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/FieldEntry' } } } }
+        '409': { description: Source not allowed for this field right now, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    get:
+      tags: [fields]
+      operationId: listFieldEntries
+      parameters:
+        - { name: fieldKey, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/SiteId' }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: effective, in: query, description: true returns the book-of-record view only, schema: { type: boolean, default: true } }
+      responses:
+        '200': { description: Entries, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/FieldEntry' } } } } }
+  /iot/field-entries/{entryId}/reversal:
+    post:
+      tags: [fields]
+      operationId: reverseFieldEntry
+      summary: Correct a value = reversal of the original, then POST a new entry
+      parameters: [ { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 5 } } } } } }
+      responses:
+        '201': { description: Reversal entry, content: { application/json: { schema: { $ref: '#/components/schemas/FieldEntry' } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /iot/fields/{fieldKey}/source:
+    get:
+      tags: [fields]
+      operationId: getFieldSource
+      parameters:
+        - { name: fieldKey, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/SiteId' }
+        - { name: at, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Source in force, content: { application/json: { schema: { $ref: '#/components/schemas/FieldSource' } } } }
+    post:
+      tags: [fields]
+      operationId: requestFieldSourceSwitch
+      description: Creates an effective-dated switch request (maker). A different user must approve.
+      parameters: [ { name: fieldKey, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FieldSourceCreate' } } } }
+      responses:
+        '201': { description: Pending switch, content: { application/json: { schema: { $ref: '#/components/schemas/FieldSource' } } } }
+  /iot/field-sources/{id}/approve:
+    post:
+      tags: [fields]
+      operationId: approveFieldSourceSwitch
+      parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      responses:
+        '200': { description: Approved, content: { application/json: { schema: { $ref: '#/components/schemas/FieldSource' } } } }
+        '403': { description: Checker equals maker, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /iot/parallel-runs:
+    post:
+      tags: [fields]
+      operationId: openParallelRun
+      description: Duration must be 28 to 56 days.
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ParallelRunCreate' } } } }
+      responses:
+        '201': { description: Opened, content: { application/json: { schema: { $ref: '#/components/schemas/ParallelRun' } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /iot/parallel-runs/{runId}/gap-report:
+    get:
+      tags: [fields]
+      operationId: getGapReport
+      summary: Sensor vs manual per day
+      parameters: [ { name: runId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: Gap rows, content: { application/json: { schema: { $ref: '#/components/schemas/GapReport' } } } }
+  /iot/parallel-runs/{runId}/close:
+    post:
+      tags: [fields]
+      operationId: closeParallelRun
+      parameters: [ { name: runId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision], properties: { decision: { type: string, enum: [cutover, extend, abandon] }, note: { type: string } } } } } }
+      responses:
+        '200': { description: Closed, content: { application/json: { schema: { $ref: '#/components/schemas/ParallelRun' } } } }
+
+  /iot/thresholds:
+    get:
+      tags: [thresholds]
+      operationId: listThresholds
+      parameters:
+        - { name: ruleKey, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [draft, pending, approved, rejected] } }
+      responses:
+        '200': { description: Thresholds, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Threshold' } } } } }
+    post:
+      tags: [thresholds]
+      operationId: proposeThreshold
+      description: Creates a new effective-dated version in `pending`. Existing versions are never edited.
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ThresholdCreate' } } } }
+      responses:
+        '201': { description: Pending, content: { application/json: { schema: { $ref: '#/components/schemas/Threshold' } } } }
+  /iot/thresholds/{id}/decision:
+    post:
+      tags: [thresholds]
+      operationId: decideThreshold
+      description: Checker approves or rejects. 403 if the caller is the maker.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision], properties: { decision: { type: string, enum: [approved, rejected] }, note: { type: string } } } } } }
+      responses:
+        '200': { description: Decided, content: { application/json: { schema: { $ref: '#/components/schemas/Threshold' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ai/days-of-cover:
+    get:
+      tags: [ai]
+      operationId: getDaysOfCover
+      description: Latest stored forecast per item with RAG. Colour bands come from the setting stock.days_of_cover.
+      parameters:
+        - { $ref: '#/components/parameters/SiteId' }
+        - { name: item, in: query, schema: { type: string }, description: Item master code (acid, diesel, spare) }
+      responses:
+        '200': { description: Forecasts, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/DaysOfCover' } } } } }
+  /ai/outputs/{outputId}:
+    get:
+      tags: [ai]
+      operationId: getAiOutput
+      description: Model, inputs, confidence and reviewer (the audit record).
+      parameters: [ { name: outputId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: Output, content: { application/json: { schema: { $ref: '#/components/schemas/AiOutput' } } } }
+  /ai/outputs/{outputId}/review:
+    post:
+      tags: [ai]
+      operationId: reviewAiOutput
+      parameters: [ { name: outputId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision], properties: { decision: { type: string, enum: [accepted, rejected, needs_info] }, note: { type: string } } } } } }
+      responses:
+        '200': { description: Reviewed (once only), content: { application/json: { schema: { $ref: '#/components/schemas/AiOutput' } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /ai/draft-workrequests:
+    get:
+      tags: [ai]
+      operationId: listDraftWorkRequests
+      parameters: [ { $ref: '#/components/parameters/SiteId' } ]
+      responses:
+        '200': { description: Drafts, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/DraftWorkRequest' } } } } }
+  /ai/reports/daily:
+    get:
+      tags: [ai]
+      operationId: getDailyReport
+      description: Auto-generated daily production or mining report with RAG flags, built from the reporting store.
+      parameters:
+        - { $ref: '#/components/parameters/SiteId' }
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+        - { name: kind, in: query, required: true, schema: { type: string, enum: [production, mining] } }
+      responses:
+        '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/DailyReport' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /ai/assistant/query:
+    post:
+      tags: [ai]
+      operationId: askAssistant
+      summary: Natural-language question for MineVue (read-only)
+      description: |
+        Runs with the caller's own token and rights; it can never see more than the caller. Answers cite the views and
+        time ranges used. No write tool is exposed to the model.
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [question], properties: { question: { type: string, maxLength: 1000 }, siteId: { type: string, format: uuid } } } } } }
+      responses:
+        '200': { description: Answer, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantAnswer' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /sync/outbox:
+    get:
+      tags: [sync]
+      operationId: getSyncStatus
+      description: Edge to cloud backlog and lag (also used by the runbook and the RPO alarm).
+      responses:
+        '200': { description: Status, content: { application/json: { schema: { $ref: '#/components/schemas/SyncStatus' } } } }
+  /health:
+    get:
+      operationId: health
+      security: []
+      responses:
+        '200': { description: ok }
+
+components:
+  securitySchemes:
+    keycloak:
+      type: openIdConnect
+      openIdConnectUrl: https://sso.example/realms/mineos/.well-known/openid-configuration
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 8, maxLength: 128 }
+      description: ULID or UUID generated once by the client and reused on every retry.
+    SiteId:   { name: siteId, in: query, required: true, schema: { type: string, format: uuid } }
+    DeviceId: { name: deviceId, in: path, required: true, schema: { type: string, format: uuid } }
+    AlarmId:  { name: alarmId, in: path, required: true, schema: { type: string, format: uuid } }
+    Cursor:   { name: cursor, in: query, schema: { type: string } }
+    Limit:    { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+  responses:
+    Forbidden:     { description: Rights chain failed or unresolved (fail-closed), content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    NotFound:      { description: Not found (or not visible to caller), content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    Conflict:      { description: State conflict, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    Unprocessable: { description: Validation failed, or Idempotency-Key reused with a different body, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties: { type: { type: string }, title: { type: string }, status: { type: integer }, detail: { type: string }, correlationId: { type: string } }
+    Device:
+      type: object
+      required: [id, siteId, code, type, location, protocol, status]
+      properties:
+        id: { type: string, format: uuid }
+        companyId: { type: string, format: uuid }
+        siteId: { type: string, format: uuid }
+        areaId: { type: [string, 'null'], format: uuid }
+        code: { type: string }
+        type: { type: string }
+        location: { type: string }
+        protocol: { type: string }
+        calibrationDue: { type: [string, 'null'], format: date }
+        status: { type: string, enum: [planned, active, retired] }
+    DeviceCreate:
+      type: object
+      required: [siteId, code, type, location, protocol]
+      properties:
+        siteId: { type: string, format: uuid }
+        areaId: { type: string, format: uuid }
+        code: { type: string }
+        type: { type: string }
+        location: { type: string }
+        protocol: { type: string }
+        calibrationDue: { type: string, format: date }
+    DevicePage:
+      type: object
+      properties: { items: { type: array, items: { $ref: '#/components/schemas/Device' } }, nextCursor: { type: [string, 'null'] } }
+    Tag:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        code: { type: string }
+        measure: { type: string }
+        uom: { type: string }
+        mapsToField: { type: [string, 'null'] }
+        expectedIntervalS: { type: [integer, 'null'] }
+    TagCreate:
+      type: object
+      required: [code, measure, uom]
+      properties:
+        code: { type: string }
+        measure: { type: string }
+        uom: { type: string }
+        mapsToField: { type: string }
+        scale: { type: number }
+        offset: { type: number }
+        expectedIntervalS: { type: integer, minimum: 1 }
+        plausibleMin: { type: number }
+        plausibleMax: { type: number }
+    ReadingPoint:
+      type: object
+      required: [ts, value]
+      properties:
+        ts: { type: string, format: date-time }
+        value: { type: number }
+        quality: { type: integer, enum: [0, 1, 2], default: 0 }
+    ReadingBatch:
+      type: object
+      required: [points]
+      properties:
+        points:
+          type: array
+          maxItems: 500
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/ReadingPoint' }
+              - { type: object, required: [tag], properties: { tag: { type: string, description: tag code } } }
+    ReadingBatchResult:
+      type: object
+      properties:
+        accepted: { type: integer }
+        duplicates: { type: integer }
+        rejected: { type: array, items: { type: object, properties: { tag: { type: string }, ts: { type: string }, reason: { type: string } } } }
+    Series:
+      type: object
+      properties:
+        tagId: { type: string, format: uuid }
+        resolution: { type: string }
+        points:
+          type: array
+          items:
+            type: object
+            properties: { ts: { type: string, format: date-time }, avg: { type: number }, min: { type: number }, max: { type: number }, last: { type: number }, n: { type: integer } }
+    Alarm:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [threshold, silent_device, stuck_sensor, anomaly, missing_entry, days_of_cover, calibration_due] }
+        ruleKey: { type: string }
+        severity: { type: string, enum: [info, amber, red] }
+        tagId: { type: [string, 'null'], format: uuid }
+        scopeRef: { type: [string, 'null'] }
+        raisedAt: { type: string, format: date-time }
+        clearedAt: { type: [string, 'null'], format: date-time }
+        raisedBy: { type: string, enum: [rule, ai, user] }
+        aiOutputId: { type: [string, 'null'], format: uuid }
+        detail: { type: object }
+    AlarmPage:
+      type: object
+      properties: { items: { type: array, items: { $ref: '#/components/schemas/Alarm' } }, nextCursor: { type: [string, 'null'] } }
+    FieldEntryCreate:
+      type: object
+      required: [siteId, observedAt, value, uom, source]
+      properties:
+        siteId: { type: string, format: uuid }
+        observedAt: { type: string, format: date-time }
+        value: { type: number }
+        uom: { type: string }
+        source: { type: string, enum: [manual, device, calculated] }
+        tagId: { type: string, format: uuid }
+    FieldEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        fieldKey: { type: string }
+        siteId: { type: string, format: uuid }
+        observedAt: { type: string, format: date-time }
+        value: { type: number }
+        uom: { type: string }
+        source: { type: string, enum: [manual, device, calculated] }
+        isShadow: { type: boolean }
+        reversesId: { type: [string, 'null'], format: uuid }
+    FieldSource:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        siteId: { type: string, format: uuid }
+        fieldKey: { type: string }
+        source: { type: string, enum: [manual, device, calculated] }
+        tagId: { type: [string, 'null'], format: uuid }
+        effectiveFrom: { type: string, format: date-time }
+        requestedBy: { type: string, format: uuid }
+        approvedBy: { type: [string, 'null'], format: uuid }
+    FieldSourceCreate:
+      type: object
+      required: [siteId, source, effectiveFrom]
+      properties:
+        siteId: { type: string, format: uuid }
+        source: { type: string, enum: [manual, device, calculated] }
+        tagId: { type: string, format: uuid }
+        calcRef: { type: string }
+        effectiveFrom: { type: string, format: date-time }
+    ParallelRunCreate:
+      type: object
+      required: [siteId, fieldKey, tagId, startedAt, plannedEnd]
+      properties:
+        siteId: { type: string, format: uuid }
+        fieldKey: { type: string }
+        tagId: { type: string, format: uuid }
+        startedAt: { type: string, format: date-time }
+        plannedEnd: { type: string, format: date-time, description: 28 to 56 days after startedAt }
+    ParallelRun:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        fieldKey: { type: string }
+        status: { type: string, enum: [open, closed] }
+        decision: { type: [string, 'null'], enum: [cutover, extend, abandon, null] }
+        startedAt: { type: string, format: date-time }
+        plannedEnd: { type: string, format: date-time }
+    GapReport:
+      type: object
+      properties:
+        runId: { type: string, format: uuid }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              day: { type: string, format: date }
+              manualValue: { type: [number, 'null'] }
+              deviceValue: { type: [number, 'null'] }
+              absGap: { type: [number, 'null'] }
+              gapPct: { type: [number, 'null'] }
+              tolerancePct: { type: [number, 'null'] }
+              withinTolerance: { type: [boolean, 'null'] }
+    Threshold:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        ruleKey: { type: string }
+        level: { type: string, enum: [amber, red] }
+        scopeType: { type: string, enum: [global, device_type, tag, field, item] }
+        scopeRef: { type: [string, 'null'] }
+        comparator: { type: string }
+        value: { type: number }
+        value2: { type: [number, 'null'] }
+        uom: { type: [string, 'null'] }
+        effectiveFrom: { type: string, format: date-time }
+        status: { type: string, enum: [draft, pending, approved, rejected] }
+        makerId: { type: string, format: uuid }
+        checkerId: { type: [string, 'null'], format: uuid }
+    ThresholdCreate:
+      type: object
+      required: [ruleKey, level, scopeType, comparator, value, effectiveFrom]
+      properties:
+        siteId: { type: string, format: uuid }
+        ruleKey: { type: string }
+        level: { type: string, enum: [amber, red] }
+        scopeType: { type: string, enum: [global, device_type, tag, field, item] }
+        scopeRef: { type: string }
+        comparator: { type: string }
+        value: { type: number }
+        value2: { type: number }
+        uom: { type: string }
+        effectiveFrom: { type: string, format: date-time }
+    AiOutput:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [days_of_cover, anomaly, predictive_maintenance, daily_report, assistant_answer] }
+        model: { type: string }
+        modelVersion: { type: string }
+        inputs: { type: object }
+        output: { type: object }
+        confidence: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        createdAt: { type: string, format: date-time }
+        reviewedBy: { type: [string, 'null'], format: uuid }
+        reviewDecision: { type: [string, 'null'], enum: [accepted, rejected, needs_info, null] }
+    DaysOfCover:
+      type: object
+      properties:
+        item: { type: string }
+        siteId: { type: string, format: uuid }
+        onHand: { type: number }
+        uom: { type: string }
+        dailyUse: { type: number }
+        daysOfCover: { type: number }
+        rag: { type: string, enum: [red, amber, green] }
+        confidence: { type: number }
+        aiOutputId: { type: string, format: uuid }
+    DraftWorkRequest:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        assetCode: { type: string }
+        reason: { type: string }
+        proposedPriority: { type: string, enum: [low, medium, high] }
+        status: { type: string, enum: [queued, converted, dismissed] }
+        convertedRef: { type: [string, 'null'] }
+        aiOutputId: { type: string, format: uuid }
+    DailyReport:
+      type: object
+      properties:
+        siteId: { type: string, format: uuid }
+        date: { type: string, format: date }
+        kind: { type: string, enum: [production, mining] }
+        sections:
+          type: array
+          items:
+            type: object
+            properties: { title: { type: string }, rag: { type: string, enum: [red, amber, green] }, headline: { type: string }, figures: { type: object } }
+        aiOutputId: { type: string, format: uuid }
+    AssistantAnswer:
+      type: object
+      properties:
+        answer: { type: string }
+        sources: { type: array, items: { type: object, properties: { view: { type: string }, from: { type: string }, to: { type: string } } } }
+        confidence: { type: number }
+        aiOutputId: { type: string, format: uuid }
+    SyncStatus:
+      type: object
+      properties:
+        siteId: { type: string, format: uuid }
+        unpublished: { type: integer }
+        oldestUnpublishedAgeS: { type: integer }
+        cloudLagS: { type: integer }

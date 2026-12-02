@@ -1,0 +1,34 @@
+priority,device_type,tag_code_pattern,measure,uom,mode,expected_interval_s,maps_to_field,module,erp_flow,event_subject,notes
+1,weighbridge_indicator,{wb}-gross,gross_weight,kg,event,,weighbridge.ticket.gross_kg,weighbridge,weighbridge->GRN/GI,weighbridge.ticket.captured,Stable-weight capture only; unstable readings are not events
+1,weighbridge_indicator,{wb}-tare,tare_weight,kg,event,,weighbridge.ticket.tare_kg,weighbridge,weighbridge->GRN/GI,weighbridge.ticket.captured,Tare may come from stored vehicle tare (flag in payload)
+1,weighbridge_indicator,{wb}-net,net_weight,kg,event,,ims.movement.net_weight_kg,ims,weighbridge->GRN/GI,weighbridge.ticket.completed,Calculated = gross - tare; posting uses this field; no manual weight
+1,anpr_camera,{anpr}-plate,plate_text,text,event,,weighbridge.ticket.plate,weighbridge,weighbridge->GRN/GI,weighbridge.ticket.captured,Confidence carried in payload; low confidence needs operator confirm (manual source for the plate only)
+1,gate_boom,{gate}-pass,gate_pass,count,event,,security.gate.pass_event,security,gate control,security.gate.passed,One event per boom cycle
+1,rfid_reader,{gate}-rfid,rfid_tag,text,event,,security.gate.rfid_tag,security,gate control,security.gate.passed,Tag must exist in master vehicle/person register or goes to DLQ
+1,diesel_tank_probe,{tank}-level,level,litres,telemetry,60,ims.diesel.tank_level_l,ims,fuel->ims.movements,iot.reading.recorded,Strapping-table conversion done at the edge; raw mm kept in payload
+1,diesel_tank_probe,{tank}-temp,temperature,degC,telemetry,300,ims.diesel.tank_temp_c,ims,fuel->ims.movements,iot.reading.recorded,Used for volume correction
+1,rfid_nozzle,{nozzle}-dispense,dispensed_volume,litres,event,,ims.diesel.issue_litres,ims,fuel->ims.movements linked to work order,ims.movement.requested,One event per dispense; RFID identifies vehicle -> work order / cost centre
+1,rfid_nozzle,{nozzle}-totaliser,totaliser,litres,telemetry,300,ims.diesel.nozzle_totaliser_l,ims,fuel reconciliation,iot.reading.recorded,Totaliser vs sum of dispenses detects missed events
+1,acid_tank_level,{tank}-level,level,m3,telemetry,60,ims.acid.tank_level_m3,ims,reagents->ims.movements,iot.reading.recorded,
+1,dosing_flowmeter,{dose}-flow,flow,m3/h,telemetry,10,process.reagent.dosing_flow_m3h,process,reagents->process orders,iot.reading.recorded,Anomaly rule compares with tank level drop
+1,dosing_flowmeter,{dose}-total,totaliser,m3,telemetry,300,process.reagent.dosed_m3,process,reagents->process orders,ims.movement.requested,Hourly consumption issue to process order
+2,dewatering_flowmeter,{dw}-flow,flow,m3/h,telemetry,30,mine.dewatering.flow_m3h,mine,PI->process orders/maintenance,iot.reading.recorded,
+2,sump_level,{sump}-level,level,m,telemetry,30,mine.dewatering.sump_level_m,mine,PI->process orders/maintenance,iot.reading.recorded,
+2,pump_status,{pump}-status,run_state,bool,telemetry,30,maint.equipment.pump_run_state,maint,PI->maintenance,iot.reading.recorded,Status changes also create run-hour accrual
+2,run_hour_counter,{asset}-runhours,run_hours,h,telemetry,300,maint.meters.run_hours,maint,meter readings->maint.meters,maint.meter.read,Generator hours feed the diesel anomaly rule
+2,belt_scale,{mill}-feed-rate,feed_rate,t/h,telemetry,10,process.mill.feed_rate_tph,process,PI->process orders,iot.reading.recorded,
+2,belt_scale,{mill}-feed-total,totaliser,t,telemetry,300,process.mill.feed_tonnes,process,PI->process orders,iot.reading.recorded,Hourly/daily process-order consumption
+2,run_hour_counter,{mill}-runhours,run_hours,h,telemetry,300,maint.meters.run_hours,maint,meter readings->maint.meters,maint.meter.read,
+2,ph_probe,{circuit}-ph,ph,pH,telemetry,60,process.leach.ph,process,PI->process orders,iot.reading.recorded,Threshold alarm uses effective-dated limits
+2,process_flowmeter,{circuit}-flow,flow,m3/h,telemetry,30,process.circuit.flow_m3h,process,PI->process orders,iot.reading.recorded,
+2,rectifier,{ew}-current,current,A,telemetry,30,process.ew.rectifier_current_a,process,PI->process orders,iot.reading.recorded,
+2,rectifier,{ew}-voltage,voltage,V,telemetry,30,process.ew.rectifier_voltage_v,process,PI->process orders,iot.reading.recorded,
+2,power_meter,{meter}-kw,active_power,kW,telemetry,60,maint.energy.power_kw,maint,meter readings->maint.meters,iot.reading.recorded,Power draw is a predictive-maintenance input
+2,power_meter,{meter}-kwh,energy,kWh,telemetry,300,maint.meters.energy_kwh,maint,meter readings->maint.meters,maint.meter.read,Generator kWh feeds the diesel anomaly rule
+2,vibration_sensor,{asset}-vib,vibration_rms,mm/s,telemetry,60,maint.condition.vibration_mms,maint,PI->maintenance,iot.reading.recorded,Predictive-maintenance input
+2,pi_historian,{pi}-summary,hourly_summary,mixed,telemetry,3600,process.pi.hourly_summary,process,PI->process orders and maintenance,iot.reading.recorded,Pulled by gateway (api_pull); hourly then daily
+2,lims,{lims}-result,sample_result,mixed,event,,quality.lims.sample_result,quality,LIMS->quality/met accounting/purchasing,lims.sample.resulted,Per sample
+2,biometric_terminal,{bio}-punch,attendance_punch,event,event,,hr.attendance.punch,hr,biometric->HR/payroll,hr.attendance.captured,Daily roll-up for payroll; raw punches kept
+3,fleet_telematics,{truck}-position,position,lat/lon,telemetry,30,mine.fleet.position,mine,fleet->mine production per shift,iot.reading.recorded,Vendor feed must be pulled by the IoT gateway (open item O5)
+3,fleet_telematics,{truck}-cycle,haul_cycle,count,event,,mine.production.truck_cycles,mine,fleet->mine production per shift,mine.production.reported,Per shift roll-up
+3,payload_sensor,{truck}-payload,payload,t,event,,mine.production.payload_t,mine,fleet->mine production per shift,mine.production.reported,Per load; summed per shift

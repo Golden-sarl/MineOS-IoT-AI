@@ -1,0 +1,178 @@
+// GAR-IT-001 Rev 00 (DRAFT). NOT validated with `prisma validate` in this session (no Prisma install/network).
+// Prisma owns the CLIENT. The SQL migrations in ../migrations are the source of truth, because Prisma Migrate
+// cannot express hypertables, compression/retention policies, continuous aggregates, RLS or triggers.
+// Workflow: `prisma migrate deploy` over these folders (each migration.sql is plain SQL), then `prisma db pull` to refresh.
+// Do NOT run `prisma migrate dev` against this schema (it would try to diff away the Timescale objects).
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema", "views"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")   // injected from the vault at start-up; never committed
+  schemas  = ["iot"]
+}
+
+model DeviceType {
+  code        String   @id
+  category    String
+  priority    Int      @db.SmallInt
+  description String
+  devices     Device[]
+  @@map("device_type")
+  @@schema("iot")
+}
+
+model Protocol {
+  code        String   @id
+  description String
+  devices     Device[]
+  @@map("protocol")
+  @@schema("iot")
+}
+
+model FieldRegistry {
+  fieldKey       String   @id @map("field_key")
+  module         String
+  description    String
+  uom            String
+  aggMode        String   @default("sum") @map("agg_mode")
+  allowedSources String[] @map("allowed_sources")
+  expectedManualIntervalS Int? @map("expected_manual_interval_s")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  tags           Tag[]
+  entries        FieldEntry[]
+  @@map("field_registry")
+  @@schema("iot")
+}
+
+model Device {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  siteId         String   @map("site_id") @db.Uuid
+  areaId         String?  @map("area_id") @db.Uuid
+  code           String
+  type           String
+  location       String
+  protocol       String
+  calibrationDue DateTime? @map("calibration_due") @db.Date
+  status         String   @default("planned")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  createdBy      String?  @map("created_by") @db.Uuid
+  deviceType     DeviceType @relation(fields: [type], references: [code])
+  protocolRef    Protocol   @relation(fields: [protocol], references: [code])
+  tags           Tag[]
+  @@unique([companyId, code])
+  @@map("devices")
+  @@schema("iot")
+}
+
+model Tag {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId          String   @map("device_id") @db.Uuid
+  code              String   @unique
+  measure           String
+  uom               String
+  mapsToField       String?  @map("maps_to_field")
+  scale             Decimal  @default(1)
+  offsetVal         Decimal  @default(0) @map("offset_val")
+  expectedIntervalS Int?     @map("expected_interval_s")
+  plausibleMin      Float?   @map("plausible_min")
+  plausibleMax      Float?   @map("plausible_max")
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+  device            Device   @relation(fields: [deviceId], references: [id])
+  field             FieldRegistry? @relation(fields: [mapsToField], references: [fieldKey])
+  readings          Reading[]
+  alarms            Alarm[]
+  @@map("tags")
+  @@schema("iot")
+}
+
+// Hypertable. Writes: createMany({ skipDuplicates: true }) == ON CONFLICT DO NOTHING (idempotent replay).
+model Reading {
+  tagId      String   @map("tag_id") @db.Uuid
+  ts         DateTime @db.Timestamptz
+  value      Float
+  quality    Int      @default(0) @db.SmallInt
+  ingestedAt DateTime @default(now()) @map("ingested_at") @db.Timestamptz
+  tag        Tag      @relation(fields: [tagId], references: [id])
+  @@id([tagId, ts])
+  @@map("readings")
+  @@schema("iot")
+}
+
+model Alarm {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  siteId      String    @map("site_id") @db.Uuid
+  tagId       String?   @map("tag_id") @db.Uuid
+  type        String
+  ruleKey     String    @map("rule_key")
+  severity    String
+  scopeRef    String?   @map("scope_ref")
+  raisedAt    DateTime  @default(now()) @map("raised_at") @db.Timestamptz
+  clearedAt   DateTime? @map("cleared_at") @db.Timestamptz
+  raisedBy    String    @default("rule") @map("raised_by")
+  aiOutputId  String?   @map("ai_output_id") @db.Uuid
+  ackBy       String?   @map("ack_by") @db.Uuid
+  ackAt       DateTime? @map("ack_at") @db.Timestamptz
+  detail      Json      @default("{}")
+  dedupeKey   String    @map("dedupe_key")
+  tag         Tag?      @relation(fields: [tagId], references: [id])
+  aiOutput    AiOutput? @relation(fields: [aiOutputId], references: [id])
+  @@map("alarms")
+  @@schema("iot")
+}
+
+model FieldEntry {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  siteId         String   @map("site_id") @db.Uuid
+  fieldKey       String   @map("field_key")
+  observedAt     DateTime @map("observed_at") @db.Timestamptz
+  value          Decimal
+  uom            String
+  source         String
+  tagId          String?  @map("tag_id") @db.Uuid
+  isShadow       Boolean  @default(false) @map("is_shadow")
+  idempotencyKey String   @map("idempotency_key")
+  enteredBy      String?  @map("entered_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  reversesId     String?  @unique @map("reverses_id") @db.Uuid
+  reversalReason String?  @map("reversal_reason")
+  field          FieldRegistry @relation(fields: [fieldKey], references: [fieldKey])
+  reverses       FieldEntry?   @relation("Reversal", fields: [reversesId], references: [id])
+  reversedBy     FieldEntry?   @relation("Reversal")
+  @@unique([siteId, idempotencyKey])
+  @@map("field_entries")
+  @@schema("iot")
+}
+
+model AiOutput {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  siteId         String    @map("site_id") @db.Uuid
+  kind           String
+  model          String
+  modelVersion   String    @map("model_version")
+  inputs         Json
+  inputsHash     String    @map("inputs_hash")
+  output         Json
+  confidence     Decimal?
+  requestedBy    String?   @map("requested_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  reviewedBy     String?   @map("reviewed_by") @db.Uuid
+  reviewedAt     DateTime? @map("reviewed_at") @db.Timestamptz
+  reviewDecision String?   @map("review_decision")
+  reviewNote     String?   @map("review_note")
+  alarms         Alarm[]
+  @@map("ai_outputs")
+  @@schema("iot")
+}
+
+// Remaining tables (field_source, parallel_runs, thresholds, ai_draft_workrequests, alert_queue, outbox,
+// idempotency_keys, sync_state) are added by `prisma db pull` after migrations are applied; they follow the same pattern.
+// Continuous aggregates (readings_1h, readings_1d) and the secure views are queried with $queryRaw / `views` preview.

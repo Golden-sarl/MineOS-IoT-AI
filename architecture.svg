@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2100 1100" font-family="Figtree, Arial, sans-serif">
+  <rect width="2100" height="1100" fill="#FFFFFF"/>
+  <text x="100" y="90" font-size="48" font-weight="700" fill="#0A5C9E">MineOS IoT and AI layer: data path</text>
+  <text x="100" y="135" font-size="26" fill="#5A6472">Edge-first. No inbound ports. OT devices reachable only by the IoT gateway.</text>
+  <rect x="100" y="160" width="1900" height="3" fill="#D7C7A2"/>
+
+  <!-- zones -->
+  <rect x="100" y="200" width="330" height="620" rx="14" fill="#EEF1F5"/><text x="125" y="240" font-size="26" font-weight="700" fill="#0B1220">OT zone</text>
+  <rect x="470" y="200" width="1000" height="620" rx="14" fill="#EEF1F5"/><text x="495" y="240" font-size="26" font-weight="700" fill="#0B1220">Site edge (per site)</text>
+  <rect x="1510" y="200" width="490" height="620" rx="14" fill="#EEF1F5"/><text x="1535" y="240" font-size="26" font-weight="700" fill="#0B1220">Cloud</text>
+
+  <!-- OT devices -->
+  <g font-size="22" fill="#0B1220">
+    <rect x="130" y="270" width="270" height="70" rx="8" fill="#FFFFFF" stroke="#B8925C"/><text x="150" y="312">Weighbridge, ANPR, gate</text>
+    <rect x="130" y="360" width="270" height="70" rx="8" fill="#FFFFFF" stroke="#B8925C"/><text x="150" y="402">Diesel, acid, flowmeters</text>
+    <rect x="130" y="450" width="270" height="70" rx="8" fill="#FFFFFF" stroke="#B8925C"/><text x="150" y="492">Pumps, mill, pH, power</text>
+    <rect x="130" y="540" width="270" height="70" rx="8" fill="#FFFFFF" stroke="#B8925C"/><text x="150" y="582">PI, LIMS, biometric</text>
+    <rect x="130" y="630" width="270" height="70" rx="8" fill="#FFFFFF" stroke="#B8925C"/><text x="150" y="672">Fleet telematics (P3)</text>
+  </g>
+
+  <!-- edge components -->
+  <g font-size="22" font-weight="700" fill="#FFFFFF">
+    <rect x="500" y="400" width="220" height="110" rx="10" fill="#0A5C9E"/><text x="520" y="445">IoT gateway</text><text x="520" y="478" font-weight="400" font-size="19">Modbus, OPC UA, RS-232/IP</text>
+    <rect x="760" y="400" width="200" height="110" rx="10" fill="#0A5C9E"/><text x="780" y="445">MQTT broker</text><text x="780" y="478" font-weight="400" font-size="19">EMQX / Mosquitto, mTLS</text>
+    <rect x="1000" y="270" width="440" height="110" rx="10" fill="#0B1220"/><text x="1020" y="315">Edge services (NestJS)</text><text x="1020" y="348" font-weight="400" font-size="19">ingest, alarm engine, API /api/v1, rights guard</text>
+    <rect x="1000" y="410" width="440" height="100" rx="10" fill="#0B1220"/><text x="1020" y="455">PostgreSQL + TimescaleDB (iot schema)</text><text x="1020" y="488" font-weight="400" font-size="19">readings, alarms, field entries, outbox</text>
+    <rect x="1000" y="540" width="440" height="100" rx="10" fill="#0B1220"/><text x="1020" y="585">NATS JetStream (EDGE stream)</text><text x="1020" y="618" font-weight="400" font-size="19">transactional outbox, file-backed buffer</text>
+    <rect x="500" y="560" width="460" height="100" rx="10" fill="#B87333"/><text x="520" y="605">Phones and tablets (React Native)</text><text x="520" y="638" font-weight="400" font-size="19">talk to the edge API only</text>
+    <rect x="500" y="690" width="940" height="90" rx="10" fill="#D7C7A2"/><text x="520" y="730" fill="#0B1220">Posting engine (fin.postingrules): event to balanced journal</text><text x="520" y="760" font-weight="400" font-size="19" fill="#0B1220">AI writes only: iot.alarms, alert queues, draft work requests</text>
+  </g>
+
+  <!-- cloud -->
+  <g font-size="22" font-weight="700" fill="#FFFFFF">
+    <rect x="1540" y="270" width="430" height="100" rx="10" fill="#0A5C9E"/><text x="1560" y="315">NATS CLOUD stream</text><text x="1560" y="348" font-weight="400" font-size="19">sources EDGE, replicas 3</text>
+    <rect x="1540" y="400" width="430" height="100" rx="10" fill="#0B1220"/><text x="1560" y="445">Cloud reporting store</text><text x="1560" y="478" font-weight="400" font-size="19">1h / 1d aggregates kept permanently</text>
+    <rect x="1540" y="530" width="430" height="100" rx="10" fill="#0A5C9E"/><text x="1560" y="575">MineVue (React)</text><text x="1560" y="608" font-weight="400" font-size="19">dashboards, reports, NL assistant (read-only)</text>
+    <rect x="1540" y="660" width="430" height="120" rx="10" fill="#B8925C"/><text x="1560" y="705">Vault, Keycloak, AI services</text><text x="1560" y="738" font-weight="400" font-size="19">secrets, SSO, forecasting / anomaly / PdM</text>
+  </g>
+
+  <!-- arrows -->
+  <g stroke="#0A5C9E" stroke-width="4" fill="none" marker-end="url(#a)">
+    <defs><marker id="a" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0,0 L12,6 L0,12 z" fill="#0A5C9E"/></marker></defs>
+    <path d="M400 455 L500 455"/>
+    <path d="M720 455 L760 455"/>
+    <path d="M960 440 L1000 330"/>
+    <path d="M1220 380 L1220 410"/>
+    <path d="M1220 510 L1220 540"/>
+    <path d="M1440 590 L1540 320" stroke-dasharray="14 8"/>
+    <path d="M1755 370 L1755 400"/>
+    <path d="M1755 500 L1755 530"/>
+  </g>
+  <text x="1448" y="470" font-size="19" fill="#5A6472" transform="rotate(-68 1448 470)">outbound-only</text>
+
+  <!-- footer -->
+  <rect x="100" y="880" width="1900" height="90" fill="#D7C7A2"/>
+  <text x="130" y="940" font-size="30" font-weight="700" fill="#0B1220">Key point: no inbound port on site; cloud switch in 30 minutes with 5 minutes RPO.</text>
+  <text x="100" y="1060" font-size="24" fill="#5A6472">GAR-IT-001 Rev 00 (DRAFT)</text>
+  <text x="2000" y="1060" font-size="24" fill="#5A6472" text-anchor="end">Golden African Resources | MineOS and MineVue by Infinite Pixel</text>
+</svg>
