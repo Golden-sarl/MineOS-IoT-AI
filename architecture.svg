@@ -54,6 +54,6 @@
   <!-- footer -->
   <rect x="100" y="880" width="1900" height="90" fill="#D7C7A2"/>
   <text x="130" y="940" font-size="30" font-weight="700" fill="#0B1220">Key point: no inbound port on site; cloud switch in 30 minutes with 5 minutes RPO.</text>
-  <text x="100" y="1060" font-size="24" fill="#5A6472">GAR-IT-001 Rev 00 (DRAFT)</text>
+  <text x="100" y="1060" font-size="24" fill="#5A6472">GAR-IT-001 Rev 01 (DRAFT)</text>
   <text x="2000" y="1060" font-size="24" fill="#5A6472" text-anchor="end">Golden African Resources | MineOS and MineVue by Infinite Pixel</text>
 </svg>

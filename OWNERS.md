@@ -1,6 +1,6 @@
 # Owner and responsibilities
 
-Doc: GAR-IT-001 Rev 00 (DRAFT)
+Doc: GAR-IT-001 Rev 01 (DRAFT)
 
 **Names are not known to me and are not invented.** Fill the "Name" column; the roles are the proposal. Until a person is named, the accountable owner for this module is the **MineOS product owner** (A14), who must assign the rest.
 

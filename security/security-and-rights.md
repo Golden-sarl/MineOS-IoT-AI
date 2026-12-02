@@ -1,6 +1,6 @@
 # Security, rights and resilience
 
-Doc: GAR-IT-001 Rev 00 (DRAFT)
+Doc: GAR-IT-001 Rev 01 (DRAFT)
 
 ## 1. Zones and flows
 
@@ -18,7 +18,7 @@ No inbound port is open on any site firewall. Remote support is by an outbound-i
 
 ## 2. Rights (fail-closed)
 
-Chain evaluated by the API for every request: **profile → module → action → site → area → shift → device**. Any link missing, expired, or unresolvable = deny (403, logged). Defaults deny.
+Chain evaluated by the API for every request: **profile → module → action → site → area → shift → registered device → geofence**. HR drives rights: no HR record, no access. A mobile write from an unregistered device, or outside the site geofence, is refused. Any link missing, expired, or unresolvable = deny (403, logged). Defaults deny.
 
 | Layer | Mechanism |
 |---|---|
@@ -63,3 +63,20 @@ The cloud provider/region is not specified (A13); numbers above are targets from
 | AI over-reach | grants + RLS + CHECKs (AI spec section 0); assistant has no write tools |
 | Prompt injection via alarm/device text | untrusted-data handling in assistant (AI spec section 5) |
 | Supply chain | pinned image digests, SBOM on build, signed artefacts (CI task, owner IoT/DevOps) |
+
+## 7. Rev 01 additions (master prompt, sections 11 and 12)
+
+| Topic | Design |
+|---|---|
+| Segregation of duties | enforced by the system, not by procedure: maker <> checker CHECKs (thresholds, source switches, parallel-run close, overrides). Same-person approval is refused and logged |
+| Overrides | `iot.overrides` (append-only): named supervisor (different from the requester), reason, photo, device, geo. Each override publishes `iot.override.recorded`, queues an alert to management, and is shown in the daily report |
+| IEC 62443 zoning | zones: OT devices, IoT gateway (conduit), edge, cloud. OT devices reach only the IoT gateway; conduits are firewalled by allow-list. Zone/conduit diagram and security-level targets to be agreed with the OT engineer (open item O6) |
+| Wi-Fi | WPA3-Enterprise for phones and tablets; no shared keys; devices registered to a user and a site |
+| Admin access | zero-trust admin network, MFA, outbound encrypted tunnels only; no inbound ports to site servers |
+| Secrets | in the vault, **rotated every 90 days** (and on suspected exposure); rotation is a tracked job with an alarm when overdue |
+| Observability | Prometheus + Grafana; health check every 30 s per service; correlation ID on every request and event (`X-Correlation-Id`, NATS header `Mineos-Correlation`) |
+| Backups | nightly full + continuous WAL; **one immutable copy** (object-lock / WORM); monthly restore test; quarterly cloud-switch drill |
+| RTO / RPO | 30 minutes / 5 minutes |
+| Pen test | independent penetration test before each major go-live; findings tracked to closure |
+| Reporting freshness | MineVue and reports read only `rpt`, refreshed within 15 minutes (operations) or daily (finance); freshness is a monitored metric with an alarm |
+| AI-assisted code | allowed; reviewed like any other code; the pull-request author owns it |

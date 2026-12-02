@@ -1,4 +1,4 @@
--- GAR-IT-001 Rev 00 (DRAFT) | MineOS IoT layer | migration 1 of 3: core schema
+-- GAR-IT-001 Rev 01 (DRAFT) | MineOS IoT layer | migration 1 of 3: core schema
 -- Target: PostgreSQL 15+ with TimescaleDB 2.11+ (see README, Assumptions A7/A8).
 -- Forward-only in production. rollback.sql in this folder is for dev/staging only.
 
@@ -63,10 +63,10 @@ CREATE TABLE iot.field_registry (
   description      text NOT NULL,
   uom              text NOT NULL,
   agg_mode         text NOT NULL DEFAULT 'sum' CHECK (agg_mode IN ('sum','avg','last')),
-  allowed_sources  text[] NOT NULL DEFAULT ARRAY['manual','device','calculated'],
+  allowed_sources  text[] NOT NULL DEFAULT ARRAY['manual','device','calculated','import'],
   expected_manual_interval_s integer CHECK (expected_manual_interval_s > 0), -- drives missing-entry alarm
   created_at       timestamptz NOT NULL DEFAULT now(),
-  CHECK (allowed_sources <@ ARRAY['manual','device','calculated'])
+  CHECK (allowed_sources <@ ARRAY['manual','device','calculated','import'])
 );
 
 -- ---------------------------------------------------------------------------

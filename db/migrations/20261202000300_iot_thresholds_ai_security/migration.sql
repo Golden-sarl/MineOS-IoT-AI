@@ -1,4 +1,4 @@
--- GAR-IT-001 Rev 00 (DRAFT) | migration 3 of 3: thresholds, AI audit/queues, roles, row-level security
+-- GAR-IT-001 Rev 01 (DRAFT) | migration 3 of 3: thresholds, AI audit/queues, roles, row-level security
 
 -- ---------------------------------------------------------------------------
 -- Effective-dated thresholds with maker-checker (Assumption A4: lives in iot until the

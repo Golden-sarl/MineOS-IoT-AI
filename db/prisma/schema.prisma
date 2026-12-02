@@ -1,4 +1,4 @@
-// GAR-IT-001 Rev 00 (DRAFT). NOT validated with `prisma validate` in this session (no Prisma install/network).
+// GAR-IT-001 Rev 01 (DRAFT). NOT validated with `prisma validate` in this session (no Prisma install/network).
 // Prisma owns the CLIENT. The SQL migrations in ../migrations are the source of truth, because Prisma Migrate
 // cannot express hypertables, compression/retention policies, continuous aggregates, RLS or triggers.
 // Workflow: `prisma migrate deploy` over these folders (each migration.sql is plain SQL), then `prisma db pull` to refresh.
@@ -141,10 +141,10 @@ model FieldEntry {
   idempotencyKey String   @map("idempotency_key")
   enteredBy      String?  @map("entered_by") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
-  reversesId     String?  @unique @map("reverses_id") @db.Uuid
+  reversalOfId     String?  @unique @map("reversal_of_id") @db.Uuid
   reversalReason String?  @map("reversal_reason")
   field          FieldRegistry @relation(fields: [fieldKey], references: [fieldKey])
-  reverses       FieldEntry?   @relation("Reversal", fields: [reversesId], references: [id])
+  reverses       FieldEntry?   @relation("Reversal", fields: [reversalOfId], references: [id])
   reversedBy     FieldEntry?   @relation("Reversal")
   @@unique([siteId, idempotencyKey])
   @@map("field_entries")

@@ -1,4 +1,4 @@
--- GAR-IT-001 Rev 00 (DRAFT) | Default threshold proposals.
+-- GAR-IT-001 Rev 01 (DRAFT) | Default threshold proposals.
 -- Inserted as status = 'pending' so a human checker in the Control Centre must approve them (maker-checker).
 -- Until approved the alarm engine finds no limit and raises nothing for that rule (fail-closed, noisy in the runbook).
 -- Usage:  psql -v company_id=<uuid> -f default_thresholds_PENDING_APPROVAL.sql
@@ -24,4 +24,7 @@ VALUES
   (:'company_id', NULL, 'gap.tolerance_pct',        'red',   'global', NULL, 'abs_pct_gt',  2,   NULL, '%',                    now(), 'pending', :'seed_maker', 'PROPOSED'),
   (:'company_id', NULL, 'anomaly.diesel_specific_consumption', 'red', 'global', NULL, 'abs_pct_gt', 10, NULL, '% from baseline', now(), 'pending', :'seed_maker', 'PROPOSED'),
   (:'company_id', NULL, 'anomaly.flow_vs_level',    'red',   'global', NULL, 'abs_pct_gt',  5,   NULL, '% mass-balance gap',   now(), 'pending', :'seed_maker', 'PROPOSED'),
-  (:'company_id', NULL, 'alert.escalate_after',     'red',   'global', NULL, 'minutes_gt',  30,  NULL, 'minutes to area head', now(), 'pending', :'seed_maker', 'PROPOSED');
+  (:'company_id', NULL, 'alert.escalate_after',     'red',   'global', NULL, 'minutes_gt',  30,  NULL, 'minutes to area head', now(), 'pending', :'seed_maker', 'PROPOSED'),
+  (:'company_id', NULL, 'entry.missing', 'red', 'field', 'process.mill.feed_tonnes', 'minutes_gt', 120, NULL, 'minutes without reading (ball mill example from master prompt)', now(), 'pending', :'seed_maker', 'PROPOSED'),
+  (:'company_id', NULL, 'recon.diesel_tank', 'red', 'global', NULL, 'abs_pct_gt', 1, NULL, '% of throughput', now(), 'pending', :'seed_maker', 'PROPOSED'),
+  (:'company_id', NULL, 'gate.doc_cache_freshness', 'red', 'global', NULL, 'minutes_gt', 60, NULL, 'minutes before document cache is treated as stale', now(), 'pending', :'seed_maker', 'PROPOSED');

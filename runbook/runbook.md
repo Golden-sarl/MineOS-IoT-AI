@@ -1,6 +1,6 @@
 # Runbook — MineOS IoT and AI layer
 
-Doc: GAR-IT-001 Rev 00 (DRAFT) · Owner: see `OWNERS.md` · Targets from the spec: cloud switch ≤ 30 min, RPO ≤ 5 min.
+Doc: GAR-IT-001 Rev 01 (DRAFT) · Owner: see `OWNERS.md` · Targets from the spec: cloud switch ≤ 30 min, RPO ≤ 5 min.
 Commands are shown as intent plus the check to run; exact hostnames, paths and tooling are site-specific and were not available to me (A13). Replace `<…>` before use.
 
 ## 1. Daily health check (edge, 5 minutes)
@@ -86,3 +86,13 @@ Drill quarterly, timed; a drill that misses 30 min or 5 min is a defect with an 
 - Weekly review of accepted/rejected rates; a noisy rule is switched off by setting, then retuned.
 - If the AI service is down nothing else is affected: silent-device, threshold and missing-entry alarms run in the deterministic alarm engine.
 - Assistant misuse report (data it should not show): treat as a security incident; check the caller's rights first (the assistant cannot exceed them), then the tool layer.
+
+## 11. Rev 01 additions
+
+- **Monthly restore test** (from the nightly full + WAL and from the immutable copy): restore to an isolated host, run the schema checks and row counts, record time and result. A failed restore is an incident.
+- **Quarterly cloud-switch drill** (section 6), timed against RTO 30 min and RPO 5 min.
+- **Secret rotation every 90 days** from the vault; after rotation confirm gateways, NATS leaf, database logins and MQTT device certificates reconnect; overdue rotation raises an alarm.
+- **Link-cut test** before each go-live: cut the site WAN for a set period under load, restore, prove no duplicates and no loss (tests T-OFF-01 to T-OFF-04, T-OFF-12).
+- **Dashboards and health**: Prometheus + Grafana; 30-second health checks on broker, ingest, alarm engine, API, outbox relay, NATS leaf; alerts through `ctl.alertroutes`. Trace any problem by the correlation ID in logs and events.
+- **Overrides**: review `iot.overrides` weekly with the area heads; repeated overrides on one device or by one supervisor are an alarm condition.
+- **Reporting freshness**: `rpt` age over 15 minutes (operations) raises an alarm; check the report-loader consumer first.

@@ -1,4 +1,4 @@
--- GAR-IT-001 Rev 00 (DRAFT) | migration 2 of 3: sensor-ready fields, idempotency, outbox, parallel run
+-- GAR-IT-001 Rev 01 (DRAFT) | migration 2 of 3: sensor-ready fields, idempotency, outbox, parallel run
 
 -- ---------------------------------------------------------------------------
 -- Idempotency (every write carries a key) and edge->cloud outbox
@@ -40,7 +40,7 @@ CREATE TABLE iot.field_source (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   site_id        uuid NOT NULL,
   field_key      text NOT NULL REFERENCES iot.field_registry(field_key),
-  source         text NOT NULL CHECK (source IN ('manual','device','calculated')),
+  source         text NOT NULL CHECK (source IN ('manual','device','calculated','import')),
   tag_id         uuid REFERENCES iot.tags(id),
   calc_ref       text,                                 -- name of the calculation when source = calculated
   effective_from timestamptz NOT NULL,
@@ -93,7 +93,7 @@ CREATE TABLE iot.parallel_runs (
 CREATE UNIQUE INDEX parallel_runs_one_open_idx ON iot.parallel_runs (site_id, field_key) WHERE status = 'open';
 
 -- ---------------------------------------------------------------------------
--- Unified landing table for operational field values (manual | device | calculated).
+-- Unified landing table for operational field values (manual | device | calculated | import).
 -- Append-only. Correction = reversal row + new row. Posted data is never edited or deleted.
 -- ---------------------------------------------------------------------------
 CREATE TABLE iot.field_entries (
@@ -104,20 +104,20 @@ CREATE TABLE iot.field_entries (
   observed_at     timestamptz NOT NULL,
   value           numeric NOT NULL,
   uom             text NOT NULL,
-  source          text NOT NULL CHECK (source IN ('manual','device','calculated')),
+  source          text NOT NULL CHECK (source IN ('manual','device','calculated','import')),
   tag_id          uuid REFERENCES iot.tags(id),
   is_shadow       boolean NOT NULL DEFAULT false,   -- parallel-run value that is NOT the book of record
   idempotency_key text NOT NULL,
   entered_by      uuid,                             -- NULL for device / calculated
   created_at      timestamptz NOT NULL DEFAULT now(),
-  reverses_id     uuid REFERENCES iot.field_entries(id),
+  reversal_of_id     uuid REFERENCES iot.field_entries(id),
   reversal_reason text,
   CHECK (source <> 'device' OR tag_id IS NOT NULL),
-  CHECK (source <> 'manual' OR entered_by IS NOT NULL OR reverses_id IS NOT NULL),
-  CHECK (reverses_id IS NULL OR reversal_reason IS NOT NULL),
+  CHECK (source <> 'manual' OR entered_by IS NOT NULL OR reversal_of_id IS NOT NULL),
+  CHECK (reversal_of_id IS NULL OR reversal_reason IS NOT NULL),
   UNIQUE (site_id, idempotency_key)
 );
-CREATE UNIQUE INDEX field_entries_one_reversal_idx ON iot.field_entries (reverses_id) WHERE reverses_id IS NOT NULL;
+CREATE UNIQUE INDEX field_entries_one_reversal_idx ON iot.field_entries (reversal_of_id) WHERE reversal_of_id IS NOT NULL;
 CREATE INDEX field_entries_lookup_idx ON iot.field_entries (site_id, field_key, observed_at DESC);
 
 CREATE FUNCTION iot.trg_field_entries_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -137,9 +137,9 @@ CREATE FUNCTION iot.trg_field_entries_source() RETURNS trigger LANGUAGE plpgsql 
 DECLARE
   cur_source text; cur_tag uuid; in_parallel boolean; device_silent boolean; orig_shadow boolean;
 BEGIN
-  IF NEW.reverses_id IS NOT NULL THEN
-    SELECT is_shadow INTO orig_shadow FROM iot.field_entries WHERE id = NEW.reverses_id;
-    IF NOT FOUND THEN RAISE EXCEPTION 'reversal target % not found', NEW.reverses_id; END IF;
+  IF NEW.reversal_of_id IS NOT NULL THEN
+    SELECT is_shadow INTO orig_shadow FROM iot.field_entries WHERE id = NEW.reversal_of_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'reversal target % not found', NEW.reversal_of_id; END IF;
     NEW.is_shadow := orig_shadow;
     RETURN NEW;
   END IF;
@@ -178,8 +178,8 @@ CREATE TRIGGER field_entries_source_check BEFORE INSERT ON iot.field_entries
 -- nothing downstream changes.
 CREATE VIEW iot.v_field_live AS
 SELECT e.* FROM iot.field_entries e
-WHERE e.reverses_id IS NULL
-  AND NOT EXISTS (SELECT 1 FROM iot.field_entries r WHERE r.reverses_id = e.id);
+WHERE e.reversal_of_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM iot.field_entries r WHERE r.reversal_of_id = e.id);
 
 CREATE VIEW iot.v_field_effective AS
 SELECT * FROM iot.v_field_live WHERE NOT is_shadow;

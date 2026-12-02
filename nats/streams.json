@@ -1,5 +1,5 @@
 {
-  "_comment": "GAR-IT-001 Rev 00 (DRAFT). Retention/size values are assumptions (README A7) to be sized against the longest tolerated WAN outage.",
+  "_comment": "GAR-IT-001 Rev 01 (DRAFT). Retention/size values are assumptions (README A7) to be sized against the longest tolerated WAN outage.",
   "streams": [
     {
       "name": "EDGE",

@@ -1,6 +1,8 @@
 # MineOS IoT and AI layer (modules of MineOS)
 
-**GAR-IT-001 Rev 00 (DRAFT)** · Golden African Resources · MineOS and MineVue by Infinite Pixel · 2 December 2026
+> **Rev 01** adds the master prompt (MineOS IoT + AI spine integration). See "Rev 01: alignment with the master prompt" below for what changed, what conflicts, and what is still open.
+
+**GAR-IT-001 Rev 01 (DRAFT)** · Golden African Resources · MineOS and MineVue by Infinite Pixel · 2 December 2026
 
 Sensors and phones talk only to the **site edge server**. Path: devices → IoT gateway (Modbus, OPC UA, RS-232/IP) → MQTT broker → edge services → NATS JetStream → cloud reporting store → MineVue. Edge-first, offline-first, no inbound ports, every write idempotent. See [architecture.svg](architecture.svg).
 
@@ -8,7 +10,7 @@ Sensors and phones talk only to the **site edge server**. Path: devices → IoT 
 
 | Deliverable | File |
 |---|---|
-| Schema and migrations (schema `iot`, TimescaleDB) | [db/migrations/](db/migrations) (3 migrations + dev rollbacks) · [db/seed/default_thresholds_PENDING_APPROVAL.sql](db/seed/default_thresholds_PENDING_APPROVAL.sql) · [db/prisma/schema.prisma](db/prisma/schema.prisma) |
+| Schema and migrations (schema `iot`, TimescaleDB) | [db/migrations/](db/migrations) (4 migrations + dev rollbacks; migration 4 = spine alignment) · [db/seed/default_thresholds_PENDING_APPROVAL.sql](db/seed/default_thresholds_PENDING_APPROVAL.sql) · [db/prisma/schema.prisma](db/prisma/schema.prisma) |
 | MQTT topic map | [mqtt/topic-map.md](mqtt/topic-map.md) |
 | Tag-to-field mapping | [mapping/tag-to-field-mapping.csv](mapping/tag-to-field-mapping.csv) · [mapping/README.md](mapping/README.md) |
 | Alarm rules | [alarms/alarm-rules.yaml](alarms/alarm-rules.yaml) |
@@ -20,6 +22,8 @@ Sensors and phones talk only to the **site edge server**. Path: devices → IoT 
 | Tests (offline/sync, security, data, AI, ERP) | [tests/test-plan.md](tests/test-plan.md) · [tests/sql/iot_schema_tests.sql](tests/sql/iot_schema_tests.sql) |
 | Runbook | [runbook/runbook.md](runbook/runbook.md) |
 | Owner | [OWNERS.md](OWNERS.md) |
+| Maintenance and fuel links (Rev 01) | [erp/maintenance-fuel-links.md](erp/maintenance-fuel-links.md) |
+| Go-live gate (Rev 01) | [GO-LIVE-GATE.md](GO-LIVE-GATE.md) |
 | Branded Word report (GAR report template, 5 pages) | [GAR-IT-001_MineOS_IoT_AI_Report_Rev00.docx](GAR-IT-001_MineOS_IoT_AI_Report_Rev00.docx) |
 
 Build order (from the spec): **P1** weighbridge + ANPR, gate boom/RFID, diesel tank probes + RFID nozzles, acid/reagent level + dosing flowmeters · **P2** dewatering, ball mill belt scales + run hours, leach/SX/EW, power meters · **P3** fleet telematics and payload. Device types carry this priority in `iot.device_type`.
@@ -79,3 +83,42 @@ The zip `GAR_Brand_Final_v1.0.zip` was extracted into its own folder, `D:\d\GAR_
 | O3 | Plain JSON payloads (as drafted) or Sparkplug B for gateway vendors | IoT engineer |
 | O4 | Acceptance targets for AI backtests (precision/recall, forecast error) | Data/AI lead |
 | O5 | Fleet telematics normally reports via the vendor cloud, which conflicts with "devices talk only to the edge". Needs an on-site base station or a gateway pull through a controlled path | IoT engineer + security lead |
+
+## Rev 01: alignment with the master prompt
+
+Phasing: Phases 0 to 3 (foundation, gate-to-lab, operations, market and money) come first; Phase 4 Sensors (months 6 to 18, in waves P1, P2, P3 incl. drones and weather); Phase 5 Scale (months 12 to 18, analytics and AI assistants). This pack covers the IoT and AI modules for Phases 4 and 5 and the manual-first fields they depend on.
+
+| Master prompt item | What changed in Rev 01 |
+|---|---|
+| Standard columns on every table, UUIDv7, rowversion, outbox per schema, `reversal_of_id` | migration 4 (UUIDv7 function and defaults, standard columns, rowversion trigger); `reverses_id` renamed `reversal_of_id` everywhere; `iot.readings` deliberately excluded (hypertable with fixed columns, A17) |
+| `source` includes `import` | added to registry, field source, field entries, API |
+| Retention: alarms and audit 8 years | no delete path on `iot.alarms` and `iot.ai_outputs` (triggers); no purge job; journals (10 years) are outside this layer |
+| Cutover only after 4 weeks within tolerance | `iot.fn_cutover_ready` + trigger on parallel-run close; API returns 409 |
+| Overrides need named supervisor, reason, photo | `iot.overrides` (append-only) + endpoint |
+| Rights chain adds registered device and geofence; HR drives rights | security doc; entry_device_id/geo columns |
+| More devices and flows | CCTV (P1), drones and weather (P3), LME price feed, bank feeds, maintenance and fuel links, gate document block |
+| Missing-entry example (ball mill, 2 hours) | alarm rule + pending seed value (setting, not code) |
+| Security and operations | IEC 62443 zoning, WPA3-Enterprise, 90-day rotation, Prometheus/Grafana, 30 s checks, correlation ID, immutable backup copy, monthly restore, quarterly drill |
+| Languages | `Accept-Language` fr/en/sw in the API; message keys, not text, in alarms and reports |
+| Go-live gate | [GO-LIVE-GATE.md](GO-LIVE-GATE.md) |
+
+### Where the master prompt conflicts with what I built (decisions needed)
+
+| ID | Conflict | My handling |
+|---|---|---|
+| C1 | The prompt says no module reads another module's tables and thresholds are Control Centre settings. My `iot.thresholds` is an iot-owned table. | Treat `iot.thresholds` as the **edge-local read model** of Control Centre settings; target state is that Control Centre owns maker-checker and publishes `ctl.threshold.approved`. Until it exists, iot keeps its own maker-checker (A4). The API `/iot/thresholds` would then be removed. |
+| C2 | "One writer per record type." | Writers: `iot.readings`, `iot.alarms` (rule-raised) = edge ingest/alarm engine; `iot.alarms` (ai) and `ai_*` = AI; `iot.field_entries` = API (manual) or edge services (device/calculated/import); `iot.thresholds`/`field_source`/`parallel_runs` = API. `iot.alarms` has two writers (rule and AI), distinguished by `raised_by`; I kept it because the spec says AI writes to `iot.alarms`. To be confirmed. |
+| C3 | MineVue and reports read only `rpt`. | My `iot.v_*` views are edge-side. The cloud `rpt` schema is populated by the report-loader; MineVue reads `rpt` only. The `rpt` table layout is not defined here (KPI dictionary not seen). |
+| C4 | Source code stays in Infinite Pixel's private GitHub organisation. | **The two repos I created, `MineOS-IoT-AI` and `GoldenAfrica-V8`, are private repos under the personal account `pktdevhub`, not under Infinite Pixel.** Transfer them to the organisation (or recreate there) and remove the personal copies. |
+| C5 | The Technology Standard wins over the prompt. | Not in the zip received (A15); where it differs from this pack, it wins. |
+
+### Additional assumptions (Rev 01)
+
+| ID | Assumption |
+|---|---|
+| A17 | Standard columns apply to all `iot` business tables except `iot.readings` (hypertable per spec), outbox, idempotency and sync tables. Append-only tables leave `updated_*` and `approved_*` empty. `docno` and `business_date` are filled by the owning flow; numbering series are not defined here. |
+| A18 | UUIDv7 uses a portable SQL function; PostgreSQL 18's native `uuidv7()` can replace it. |
+| A19 | Asset-document status for the gate comes from an event-fed local cache; its owning module and event payload are unknown. |
+| A20 | KPI definitions (availability, MTBF, backlog) live in the KPI dictionary, which I have not seen. |
+
+Open item **O6**: IEC 62443 zone/conduit diagram and target security levels, with the OT engineer.

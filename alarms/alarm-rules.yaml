@@ -1,4 +1,4 @@
-# GAR-IT-001 Rev 00 (DRAFT) | Alarm rules
+# GAR-IT-001 Rev 01 (DRAFT) | Alarm rules
 # No numeric limit appears in this file. Every limit is a Control Centre setting (iot.thresholds) resolved with
 # iot.fn_threshold(rule_key, level, site, scopes, at). A rule with no approved threshold does not fire and
 # the engine raises a 'config_missing' health warning (fail-closed, visible).
@@ -104,6 +104,42 @@ rules:
     route_key: iot.parallel.gap
     notify: [supervisor, iot_owner]
     note: Informational during the 4-8 week run; the cutover decision uses the whole gap report.
+
+  # ---- added in Rev 01 (master prompt) --------------------------------------
+  - key: entry.missing.field
+    alarm_type: missing_entry
+    applies_to: field-scoped rows of iot.thresholds (scope_type = field), e.g. process.mill.feed_tonnes
+    condition: "no reading or entry for the field within its own approved setting, example no ball-mill reading for 2 hours"
+    levels: [amber, red]
+    route_key: iot.entry.missing
+    notify: [supervisor, area_head]
+    note: The 2 hours is the proposed starting value for the ball-mill field, seeded as pending; it is a setting, not code.
+
+  - key: meter.negative_delta
+    alarm_type: anomaly
+    applies_to: totaliser and run-hour tags
+    condition: new value lower than previous accepted value (monotonic meters)
+    action: reading rejected to DLQ (reason negative_delta) and alarm raised; roll-over/replacement needs a supervisor override and a new baseline
+    levels: [red]
+    route_key: maint.meter.negative
+    notify: [supervisor, maintenance_planner]
+
+  - key: recon.diesel_tank
+    alarm_type: anomaly
+    inputs: opening + deliveries - dispensed - closing (daily)
+    condition: abs(loss) as % of throughput > threshold(recon.diesel_tank)
+    levels: [red]
+    route_key: ims.recon.diesel
+    notify: [supervisor, area_head, internal_audit]
+
+  - key: gate.asset_documents
+    alarm_type: threshold
+    applies_to: vehicles at the gate
+    condition: asset document expired, or document cache older than its freshness setting -> boom stays closed (fail-closed)
+    levels: [red]
+    route_key: security.gate.denied
+    notify: [security_supervisor]
+    note: override needs named supervisor, reason, photo (iot.overrides) and alerts management.
 
 # Every rule above, when it fires, also inserts an iot.alert_queue row (dedupe_key = alarm.dedupe_key + level)
 # and the dispatcher hands it to ctl.alertroutes. Escalation to area head is by setting 'alert.escalate_after'.

@@ -1,6 +1,6 @@
 # Test plan — offline/sync and security (plus data, AI and ERP gates)
 
-Doc: GAR-IT-001 Rev 00 (DRAFT)
+Doc: GAR-IT-001 Rev 01 (DRAFT)
 
 **Status of these tests:** specified, and the database ones are written as runnable SQL (`tests/sql/iot_schema_tests.sql`). **None have been executed**: this session had no PostgreSQL/TimescaleDB and no MineOS code. First action on a staging database: run the SQL file, fix what fails, then build the service-level tests (Jest/Supertest for NestJS, a NATS/MQTT test rig) against the IDs below.
 
@@ -68,3 +68,25 @@ Doc: GAR-IT-001 Rev 00 (DRAFT)
 | T-AI-04 | Every AI output row has model, inputs, confidence; review fields settable once |
 | T-AI-05 | Daily report figures equal SQL totals; missing target shows grey |
 | T-AI-06 | Kill switch setting disables a kind per site |
+
+## E. Added in Rev 01 (master prompt go-live gate)
+
+| ID | Scenario | Expected |
+|---|---|---|
+| T-OFF-12 | **Link-cut test**: cut WAN under load for a fixed period, restore | no duplicates, no loss, `rpt` catches up inside its freshness window |
+| T-SEC-15 | Override without supervisor, reason or photo, or with supervisor = requester | refused (DB CHECKs, covered in `iot_schema_tests.sql`) |
+| T-SEC-16 | Mobile write from an unregistered device, or outside the geofence | refused, logged |
+| T-SEC-17 | User with no HR record | no access at all |
+| T-SEC-18 | Segregation-of-duties sweep: every maker-checker flow with maker = checker | refused |
+| T-SEC-19 | Independent penetration test report before go-live, findings closed | evidence on file |
+| T-DAT-11 | Cutover with fewer than 28 days, or any day outside tolerance | refused (`iot.fn_cutover_ready`, SQL test) |
+| T-DAT-12 | Negative delta on a run-hour or totaliser tag | rejected to DLQ, alarm raised, no reading stored |
+| T-DAT-13 | Alarms and AI audit rows cannot be deleted; 8-year retention honoured (no purge job) | SQL tests |
+| T-DAT-14 | Import fields (LME price, bank statements) accept `source = import` and reject manual edit | clear error |
+| T-DAT-15 | `rpt` operations data older than 15 minutes | alarm and metric |
+| T-OPS-01 | Expired asset document at the gate | boom stays closed, `security.gate.denied`; override needs supervisor, reason, photo |
+| T-OPS-02 | Failed checklist point creates a work order; breakdown work order opens downtime automatically | events and records exist |
+| T-OPS-03 | Daily diesel tank reconciliation = opening + deliveries - dispensed - closing; loss above setting raises alarm | alarm |
+| T-REG-01 | Regression: report totals unchanged across a manual to device switch | identical |
+| T-UI-01 | French, English, Swahili per user; offline badge always visible; buttons at least 56 px; GAR tokens only | UI review |
+| T-BKP-01 | Monthly restore from nightly full + WAL, and from the immutable copy | restore works, timings recorded |

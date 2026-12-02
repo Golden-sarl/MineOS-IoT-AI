@@ -32,3 +32,10 @@ priority,device_type,tag_code_pattern,measure,uom,mode,expected_interval_s,maps_
 3,fleet_telematics,{truck}-position,position,lat/lon,telemetry,30,mine.fleet.position,mine,fleet->mine production per shift,iot.reading.recorded,Vendor feed must be pulled by the IoT gateway (open item O5)
 3,fleet_telematics,{truck}-cycle,haul_cycle,count,event,,mine.production.truck_cycles,mine,fleet->mine production per shift,mine.production.reported,Per shift roll-up
 3,payload_sensor,{truck}-payload,payload,t,event,,mine.production.payload_t,mine,fleet->mine production per shift,mine.production.reported,Per load; summed per shift
+1,cctv_camera,{cam}-clip,evidence_clip,ref,event,,weighbridge.ticket.cctv_ref,weighbridge,weighbridge->GRN/GI,weighbridge.ticket.captured,CCTV clip reference stored with the ticket; video stays on the edge NVR
+2,power_meter,{gen}-diesel-lph,fuel_rate,L/h,calculated,,maint.energy.generator_fuel_lph,maint,diesel anomaly,iot.reading.recorded,Calculated from nozzle litres and generator run hours
+2,price_feed,{lme}-daily,metal_price,USD/t,event,,market.price.daily,sales,LME->sales/treasury,market.price.published,source = import; daily; never hand-edited
+2,bank_feed,{bank}-statement,statement,lines,event,,treasury.bank.statement,treasury,banks->treasury,treasury.statement.received,source = import; daily
+1,diesel_tank_probe,{tank}-recon,daily_reconciliation,litres,calculated,,ims.diesel.recon_loss_l,ims,fuel reconciliation,ims.tank.reconciled,Opening + deliveries - dispensed - closing
+3,drone_survey,{drone}-survey,survey_volume,m3,event,,mine.survey.stockpile_volume_m3,mine,survey->mine production,mine.production.reported,Vendor file via gateway pull (O5)
+3,weather_station,{wx}-rain,rainfall,mm,telemetry,300,mine.weather.rain_mm,mine,dewatering planning,iot.reading.recorded,Rain feeds dewatering and haul-road alerts

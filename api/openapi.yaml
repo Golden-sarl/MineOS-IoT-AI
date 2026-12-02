@@ -3,7 +3,7 @@ info:
   title: MineOS IoT and AI API
   version: 1.0.0-draft
   description: |
-    GAR-IT-001 Rev 00 (DRAFT). Module of MineOS, served by the NestJS edge API at `/api/v1` (and mirrored in cloud).
+    GAR-IT-001 Rev 01 (DRAFT). Module of MineOS, served by the NestJS edge API at `/api/v1` (and mirrored in cloud).
     - Every write requires `Idempotency-Key`. Same key + same body returns the original response; same key + different body returns 422.
     - Rights are evaluated fail-closed on the chain profile / module / action / site / area / shift / device. Missing or unresolvable context returns 403.
     - Corrections are reversal + new entry. There is no PUT/PATCH/DELETE on posted data.
@@ -196,7 +196,7 @@ paths:
     post:
       tags: [fields]
       operationId: openParallelRun
-      description: Duration must be 28 to 56 days.
+      description: Duration must be 28 to 56 days. Closing with decision cutover returns 409 unless the last 28 days are all within tolerance.
       parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ParallelRunCreate' } } } }
       responses:
@@ -219,6 +219,20 @@ paths:
       responses:
         '200': { description: Closed, content: { application/json: { schema: { $ref: '#/components/schemas/ParallelRun' } } } }
 
+  /iot/overrides:
+    post:
+      tags: [fields]
+      operationId: recordOverride
+      summary: Override a refusal (gate block, rejected reading) with named supervisor, reason and photo
+      description: Management is alerted. supervisorId must differ from the caller. Append-only.
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/OverrideCreate' } } }
+      responses:
+        '201': { description: Recorded }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /iot/thresholds:
     get:
       tags: [thresholds]
@@ -336,6 +350,8 @@ components:
     SiteId:   { name: siteId, in: query, required: true, schema: { type: string, format: uuid } }
     DeviceId: { name: deviceId, in: path, required: true, schema: { type: string, format: uuid } }
     AlarmId:  { name: alarmId, in: path, required: true, schema: { type: string, format: uuid } }
+    AcceptLanguage: { name: Accept-Language, in: header, schema: { type: string, enum: [fr, en, sw], default: fr }, description: UI language per user; alarm and report text is rendered from message keys }
+    CorrelationId:  { name: X-Correlation-Id, in: header, schema: { type: string }, description: Echoed on every response and carried into events }
     Cursor:   { name: cursor, in: query, schema: { type: string } }
     Limit:    { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
   responses:
@@ -458,7 +474,7 @@ components:
         observedAt: { type: string, format: date-time }
         value: { type: number }
         uom: { type: string }
-        source: { type: string, enum: [manual, device, calculated] }
+        source: { type: string, enum: [manual, device, calculated, import] }
         tagId: { type: string, format: uuid }
     FieldEntry:
       type: object
@@ -469,16 +485,16 @@ components:
         observedAt: { type: string, format: date-time }
         value: { type: number }
         uom: { type: string }
-        source: { type: string, enum: [manual, device, calculated] }
+        source: { type: string, enum: [manual, device, calculated, import] }
         isShadow: { type: boolean }
-        reversesId: { type: [string, 'null'], format: uuid }
+        reversalOfId: { type: [string, 'null'], format: uuid }
     FieldSource:
       type: object
       properties:
         id: { type: string, format: uuid }
         siteId: { type: string, format: uuid }
         fieldKey: { type: string }
-        source: { type: string, enum: [manual, device, calculated] }
+        source: { type: string, enum: [manual, device, calculated, import] }
         tagId: { type: [string, 'null'], format: uuid }
         effectiveFrom: { type: string, format: date-time }
         requestedBy: { type: string, format: uuid }
@@ -488,7 +504,7 @@ components:
       required: [siteId, source, effectiveFrom]
       properties:
         siteId: { type: string, format: uuid }
-        source: { type: string, enum: [manual, device, calculated] }
+        source: { type: string, enum: [manual, device, calculated, import] }
         tagId: { type: string, format: uuid }
         calcRef: { type: string }
         effectiveFrom: { type: string, format: date-time }
@@ -510,6 +526,17 @@ components:
         decision: { type: [string, 'null'], enum: [cutover, extend, abandon, null] }
         startedAt: { type: string, format: date-time }
         plannedEnd: { type: string, format: date-time }
+    OverrideCreate:
+      type: object
+      required: [siteId, subjectTable, subjectId, supervisorId, reason, photoRef]
+      properties:
+        siteId: { type: string, format: uuid }
+        subjectTable: { type: string }
+        subjectId: { type: string, format: uuid }
+        supervisorId: { type: string, format: uuid }
+        reason: { type: string, minLength: 5 }
+        photoRef: { type: string }
+        geo: { type: object }
     GapReport:
       type: object
       properties:

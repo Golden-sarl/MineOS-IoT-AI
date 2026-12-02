@@ -1,6 +1,6 @@
 # MQTT topic map — site edge broker
 
-Doc: GAR-IT-001 Rev 00 (DRAFT) · Part of MineOS IoT layer
+Doc: GAR-IT-001 Rev 01 (DRAFT) · Part of MineOS IoT layer
 
 Broker: EMQX (preferred, ACL + rule engine) or Mosquitto (acceptable for one small site). One broker **per site**, on the site edge server, listening only on the OT/edge VLAN. It has **no route to the internet**. Nothing is bridged to the cloud over MQTT: the cloud receives data over NATS (outbound-only leaf connection from the edge, see `nats/`).
 

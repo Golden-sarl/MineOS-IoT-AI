@@ -1,6 +1,6 @@
 # NATS JetStream — subjects, streams, consumers
 
-Doc: GAR-IT-001 Rev 00 (DRAFT)
+Doc: GAR-IT-001 Rev 01 (DRAFT)
 
 ## 1. Naming
 
@@ -51,6 +51,15 @@ site edge:  EDGE stream (file storage, replicas 1)  --- NATS leaf node, OUTBOUND
 | `fin.posting.rejected` | posting engine | request could not post | reason |
 | `ctl.threshold.approved` | Control Centre | maker-checker approved | threshold id, rule_key, effective_from |
 | `ctl.alertroute.requested` | alert dispatcher | request to notify | route_key, severity, alarm id |
+| `market.price.published` | import service | LME `price.daily` published (import) | metal, price, currency, date |
+| `treasury.statement.received` | import service | bank statement loaded | bank account, date, lines |
+| `maint.checklist.failed` | mobile/edge | failed checklist point | asset, point, photo |
+| `maint.workorder.created` / `maint.workorder.closed` | maint module | work order lifecycle | asset, type |
+| `maint.downtime.opened` / `maint.downtime.closed` | maint module | downtime lifecycle | asset, work order |
+| `ims.tank.reconciled` | edge services | daily tank reconciliation result | tank, loss_l |
+| `asset.document.expired` | owning module | asset document expired or renewed | asset, document, valid_to |
+| `security.gate.denied` | edge gate service | vehicle blocked (expired documents, unknown RFID) | gate, asset, reason |
+| `iot.override.recorded` | API | override with supervisor, reason, photo | subject, supervisor |
 | `ai.forecast.generated` | AI | days-of-cover forecast stored | item, days, confidence |
 | `ai.anomaly.detected` | AI | anomaly stored and alarm raised | rule_key, ai_output_id |
 | `ai.workrequest.drafted` | AI | draft work request queued | asset, reason, ai_output_id |

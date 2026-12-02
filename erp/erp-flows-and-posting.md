@@ -1,6 +1,6 @@
 # ERP flows and posting
 
-Doc: GAR-IT-001 Rev 00 (DRAFT)
+Doc: GAR-IT-001 Rev 01 (DRAFT)
 
 The IoT layer **never writes a journal**. It emits a business event with an idempotency key. The MineOS posting engine (`fin.postingrules`) turns it into a **balanced** journal. If a rule is missing or the journal does not balance, the engine rejects with `fin.posting.rejected` and nothing is posted. I cannot see `fin.postingrules`, so the rule shapes below are contracts to be confirmed by the finance module owner (A1). Account **roles** are named, not account numbers.
 
@@ -16,7 +16,11 @@ The IoT layer **never writes a journal**. It emits a business event with an idem
 | F6 | LIMS | Quality, met accounting, purchasing | per sample | `lims.sample.resulted` | `QUAL.SAMPLE` (met accounting adjustments) | accounts per met accounting module |
 | F7 | Biometric | HR / payroll attendance | daily | `hr.attendance.captured` | none (payroll consumes attendance) | no journal at capture |
 | F8 | Meter readings (power, hours) | `maint.meters` | per reading | `maint.meter.read` | none | no journal |
+| F10 | LME price feed | Sales, treasury | daily | `market.price.published` | none (reference data) | `price.daily` is imported (`source = import`), versioned, **never hand-edited**; a correction is a new effective-dated price |
+| F11 | Banks | Treasury | daily | `treasury.statement.received` / payment files | `TRSY.BANK.STMT` | statement lines to bank reconciliation; payment files are produced by treasury, not by this layer |
 | F9 | Diesel nozzle (RFID) | `ims.movements` linked to a work order | per dispense | `ims.movement.requested` (type GI-FUEL, `work_order_ref`) | `GI.FUEL.WO` | Dr Maintenance/operating cost (work order) / Cr Inventory diesel |
+
+See also `maintenance-fuel-links.md` (meters, work orders, downtime, fuel reconciliation, gate document check).
 
 ## Contract of `ims.movement.requested` (proposal)
 

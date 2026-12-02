@@ -1,8 +1,8 @@
--- GAR-IT-001 Rev 00 (DRAFT) | Database tests for the iot schema.
+-- GAR-IT-001 Rev 01 (DRAFT) | Database tests for the iot schema.
 -- NOT YET EXECUTED (no PostgreSQL/TimescaleDB available when written). Run on a disposable staging DB after the 3 migrations:
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/iot_schema_tests.sql
 -- Runs in one transaction and rolls back. Needs a superuser or a role that can SET ROLE to iot_* roles.
--- Covers T-DAT-01..07 and T-SEC-05, 08, 09, 10 from tests/test-plan.md.
+-- Migration 4 covered at the end. Covers T-DAT-01..07 and T-SEC-05, 08, 09, 10 from tests/test-plan.md.
 
 BEGIN;
 
@@ -87,10 +87,10 @@ SELECT tst.expect_fail($$TRUNCATE iot.field_entries$$, 'T-SEC-10 TRUNCATE refuse
 SELECT tst.expect_fail($$INSERT INTO iot.field_entries (company_id, site_id, field_key, observed_at, value, uom, source, idempotency_key, entered_by)
   SELECT company, site, 'test.diesel.litres', now(), 100, 'L', 'manual', 'k-manual-1', maker FROM tst.fx$$, 'duplicate idempotency key refused', '23505');
 
-INSERT INTO iot.field_entries (company_id, site_id, field_key, observed_at, value, uom, source, idempotency_key, entered_by, reverses_id, reversal_reason)
+INSERT INTO iot.field_entries (company_id, site_id, field_key, observed_at, value, uom, source, idempotency_key, entered_by, reversal_of_id, reversal_reason)
   SELECT e.company_id, e.site_id, e.field_key, e.observed_at, -e.value, e.uom, e.source, 'k-rev-1', e.entered_by, e.id, 'wrong volume'
   FROM iot.field_entries e WHERE e.idempotency_key = 'k-manual-1';
-SELECT tst.expect_fail($$INSERT INTO iot.field_entries (company_id, site_id, field_key, observed_at, value, uom, source, idempotency_key, entered_by, reverses_id, reversal_reason)
+SELECT tst.expect_fail($$INSERT INTO iot.field_entries (company_id, site_id, field_key, observed_at, value, uom, source, idempotency_key, entered_by, reversal_of_id, reversal_reason)
   SELECT e.company_id, e.site_id, e.field_key, e.observed_at, -e.value, e.uom, e.source, 'k-rev-2', e.entered_by, e.id, 'again'
   FROM iot.field_entries e WHERE e.idempotency_key = 'k-manual-1'$$, 'an entry can be reversed only once', '23505');
 SELECT tst.expect((SELECT count(*) FROM iot.v_field_live WHERE field_key = 'test.diesel.litres') = 0, 'reversed entry and its reversal drop out of v_field_live');
@@ -189,5 +189,22 @@ SELECT tst.expect_fail($$UPDATE iot.ai_outputs SET output = '{"x":1}'::jsonb$$, 
 SELECT tst.expect_fail($$DELETE FROM iot.ai_outputs$$, 'ai_outputs cannot be deleted', '23000');
 UPDATE iot.ai_outputs SET reviewed_by = (SELECT checker FROM tst.fx), reviewed_at = now(), review_decision = 'accepted';
 SELECT tst.expect_fail($$UPDATE iot.ai_outputs SET review_decision = 'rejected'$$, 'review can be set only once', '23000');
+
+-- ---------------------------------------------------------------- migration 4 (spine alignment)
+SELECT tst.expect(substring(iot.uuid_v7()::text FROM 15 FOR 1) = '7', 'UUIDv7 version nibble is 7');
+SELECT tst.expect((SELECT rowversion FROM iot.alarms WHERE dedupe_key = 'ai-ok') = 1, 'rowversion starts at 1');
+UPDATE iot.alarms SET ack_at = now() WHERE dedupe_key = 'ai-ok';
+SELECT tst.expect((SELECT rowversion FROM iot.alarms WHERE dedupe_key = 'ai-ok') = 2, 'rowversion increments on update');
+SELECT tst.expect_fail($$DELETE FROM iot.alarms$$, 'alarms are never deleted (8-year retention)', '23000');
+SELECT tst.expect_fail($$UPDATE iot.parallel_runs SET status = 'closed', decision = 'cutover', ended_at = now(), closed_by = (SELECT checker FROM tst.fx)
+  WHERE id = '99999999-0000-0000-0000-000000000009'$$, 'cutover refused without 28 days within tolerance', '23514');
+SELECT tst.expect_fail($$INSERT INTO iot.overrides (company_id, site_id, subject_table, subject_id, requested_by, supervisor_id, reason, photo_ref, idempotency_key)
+  SELECT company, site, 'iot.field_entries', gen_random_uuid(), maker, maker, 'weighbridge stuck', 'photo-1', 'ov-1' FROM tst.fx$$, 'override: supervisor must differ from requester', '23514');
+SELECT tst.expect_fail($$INSERT INTO iot.overrides (company_id, site_id, subject_table, subject_id, requested_by, supervisor_id, reason, photo_ref, idempotency_key)
+  SELECT company, site, 'iot.field_entries', gen_random_uuid(), maker, checker, 'weighbridge stuck', '', 'ov-2' FROM tst.fx$$, 'override: photo is mandatory', '23514');
+INSERT INTO iot.overrides (company_id, site_id, subject_table, subject_id, requested_by, supervisor_id, reason, photo_ref, idempotency_key)
+  SELECT company, site, 'iot.field_entries', gen_random_uuid(), maker, checker, 'weighbridge stuck, manual weight', 'photo-1', 'ov-3' FROM tst.fx;
+SELECT tst.expect_fail($$UPDATE iot.overrides SET reason = 'changed afterwards'$$, 'overrides are append-only', '23000');
+SELECT tst.expect((SELECT count(*) FROM iot.device_type WHERE code IN ('cctv_camera','drone_survey','weather_station')) = 3, 'master-prompt device types present');
 
 ROLLBACK;

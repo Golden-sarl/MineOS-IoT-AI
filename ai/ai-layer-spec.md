@@ -1,6 +1,6 @@
 # AI layer — specification
 
-Doc: GAR-IT-001 Rev 00 (DRAFT)
+Doc: GAR-IT-001 Rev 01 (DRAFT)
 
 ## 0. Hard rules (enforced in the database, not just in code)
 
@@ -61,3 +61,11 @@ AI additions are advisory and carry confidence. The deterministic rules (silent,
 2. Shadow mode first (outputs stored, no alarms, no alert queue) for a site-agreed period.
 3. Review loop: reviewer decisions are reported weekly; a rule with a high reject rate is switched off by setting, not by code change.
 4. Kill switch: a Control Centre setting per kind and site (`ai.<kind>.enabled`, default false), maker-checker.
+
+## 7. Rev 01 additions
+
+- **AI summary on work orders**: read-only summary of a work order's history and linked readings, in MineVue and mobile, respecting the rights matrix; stored as `ai_outputs(kind='assistant_answer')` with sources.
+- **Daily reports** draw on weighbridge, historian and lab (LIMS) data from the reporting store.
+- **Reviewer**: for each AI output the reviewer (user, time, decision) is recorded in the audit trail; alarms and drafts stay proposals until a human acts.
+- **AI-assisted code** is allowed; it is reviewed like any other code and the pull-request author owns it.
+- **Phase**: AI items 1 to 3 start in Phase 4 once the underlying fields are device-fed; items 4 and 5 are Phase 5 (analytics and AI assistants).
